@@ -1,19 +1,71 @@
 zabbix_export:
   version: '6.0'
-  date: '2026-08-13T04:09:23Z'
+  date: '2026-08-13T04:37:04Z'
   groups:
-  - uuid: 7b0df5efc96e40adb3ad0267bbf8b933
+  - uuid: 29d5dadc82b348bfb0951ca66fbc44cf
     name: Templates/Net
   templates:
-  - uuid: 4551c90f9fc542448c24b923c4b4ae28
+  - uuid: f86786c9934d4ab3bbc58c58e2fe949d
     template: Cisco ITP SS7 by SNMP
     name: Cisco ITP SS7 by SNMP
     description: "Full-coverage alarm monitoring for Cisco IP Transfer Point\n(ITP) signalling gateways\
-      \ over SNMP.\n\nVerified against a live walk of a Cisco 7301 running C7301-ITPK9-M, IOS\n12.4(11)SW1."
+      \ over SNMP.\n\nVerified against a live walk of a Cisco 7301 running C7301-ITPK9-M, IOS\n12.4(11)SW1.\
+      \ Everything marked verified below returned data on that unit;\neverything marked TDM-ready is present\
+      \ in the MIB but empty until TDM or\nSCCP is configured, and has not been checked against real rows.\n\
+      \nMIB coverage:\n  CISCO-ITP-GSP-MIB    .1.3.6.1.4.1.9.9.336  SP, point codes, linksets, links\n\
+      \  CISCO-ITP-GSP2-MIB   .1.3.6.1.4.1.9.9.332  Q.752 events and MTP3 errors\n  CISCO-ITP-XUA-MIB\
+      \    .1.3.6.1.4.1.9.9.253  M3UA/SUA instances, ASPs, ASes\n  CISCO-ITP-GSCCP-MIB  .1.3.6.1.4.1.9.9.335\
+      \  SCCP, GTT, subsystems\n\nLoad order on the Zabbix server and the trap receiver: SNMPv2-SMI,\n\
+      CISCO-SMI, SNMPv2-TC, CISCO-ITP-TC-MIB, IANAifType-MIB, SNMPv2-CONF,\nSNMPv2-MIB, IF-MIB, INET-ADDRESS-MIB,\
+      \ SNMP-FRAMEWORK-MIB, CISCO-TC,\nCISCO-ITP-SP-MIB, CISCO-ITP-GSP-MIB, then GSP2, XUA and GSCCP.\
+      \ Take them\nfrom the v2/ directory of github.com/cisco/cisco-mibs -- the v1/ copies use\nTRAP-TYPE\
+      \ instead of NOTIFICATION-TYPE and will not resolve trap names.\nCISCO-ITP-SP-MIB is needed only\
+      \ to satisfy an import; .9.9.232 itself\nreturns noSuchObject on this platform.\n\nDESIGN: alarms\
+      \ come from polled state, not from traps. All ITP trap\nfamilies are disabled by default on IOS\
+      \ and ride UDP, so a trap-only\ntemplate fails silently. The trap catcher is additive. The nine\
+      \ trap-gate\nitems tell you which families are switched on.\n\nSTRING INDEX DECODING: the linkset,\
+      \ link, ASP, AS and ASP-AS tables are\nindexed by name, and SMIv2 index columns are not-accessible,\
+      \ so a walk never\nreturns the names. Those rules carry a JavaScript preprocessing step that\nrebuilds\
+      \ the name from the length-prefixed {#SNMPINDEX}. The link decoder\nadditionally peels off the trailing\
+      \ numeric SLC. Remove those steps and\nevery discovered item is labelled with raw dotted decimal.\n\
+      \nWHEN TDM LINKS ARE ADDED: the linkset and link rules start discovering on\ntheir next run. Confirm\
+      \ three things on the first real link. That\ncgspLinkDisplayName or the decoded {#LINKSET} reads\
+      \ sensibly. That\ncgspLinksetState and cgspLinkState enumerations match what you expect --\nthey\
+      \ are polled without a value map because the integer meanings were never\nconfirmed, and their triggers\
+      \ fire on any change. And that the SUERM and\nAERM counters populate, since those are the two that\
+      \ actually catch a bad\nE1/T1 facility.\n\nNOT IMPLEMENTED ON 12.4(11)SW1 -- verified absent:\n\
+      \  * cItpXuaAspAssocState and cItpXuaAspAssocFailedReason (.253.1.5.1.1.14\n    and .15). Per-ASP\
+      \ health comes from the ASP-AS binding table instead.\n  * cItpXuaAspRemoteIpDestState (.253.1.6.1.1.5),\
+      \ so per-path SCTP state is\n    not visible.\n  * cgspUPUNotifEnabled (.336.1.7.6) and cgspUPUNotifWindowTime.\n\
+      \  * cItpXuaAs byte counters (.253.1.8.1.1.26 to .31).\n  * cgsccpInst reassembly and segmentation\
+      \ counters (.335.1.2.1.1.44 to\n    .47) -- the SCCP instance table stops at column 43 on this image.\n\
+      \  * CISCO-ITP-RT-MIB (.9.9.228) returns nothing. Route state reachability\n    is instead visible\
+      \ through the GSP2 MTP3 event log.\n  * cgsccpGttErrorsTable (.335.1.12) and the GTT selector, GTA,\
+      \ mated\n    application and application group tables are absent because GTT is not\n    configured.\
+      \ The SCCP instance counters and error indicator that ARE\n    present are polled.\n\nENABLING THE\
+      \ TRAPS ON THE ITP -- every family below is off by default:\n\n  snmp-server enable traps cs7 gw-linkset-state\n\
+      \  snmp-server enable traps cs7 gw-link-state\n  snmp-server enable traps cs7 gw-link-congestion\n\
+      \  snmp-server enable traps cs7 gw-link-utilization\n  snmp-server enable traps cs7 gw-isolation\n\
+      \  snmp-server enable traps cs7 gw-dest-state\n  snmp-server enable traps cs7 gw-route-mgmt-state\n\
+      \  snmp-server enable traps cs7 xua-state\n  snmp-server enable traps cs7 gw-map-state\n  snmp-server\
+      \ enable traps cs7 gw-gtt-load\n  snmp-server enable traps cs7 gw-gtt-errors\n\nThe bare 'snmp-server\
+      \ enable traps cs7' turns on all of the above plus the\nDSMR, MLR, monitor and MSU-rate families.\
+      \ Confirmed on 12.4(11)SW1.\n\nKEY COLLISION: the trap catcher deliberately does NOT use the reserved\n\
+      snmptrap.fallback key, because Zabbix permits only one item with that key\nper host and the stock\
+      \ 'Cisco IOS by SNMP' template already owns it. This\ntemplate uses snmptrap[\"cgsp|cItpXua|cgsccp\"\
+      ] instead, so both templates\ncan be linked to the same host. Keep Cisco IOS by SNMP linked -- it\
+      \ is\nwhere CPU, memory, uptime and environment monitoring come from.\n\nZABBIX 6.0 LIMIT: there\
+      \ is no walk[] item type, so the event log TEXT\n(cgsp2EventMtp3Text, .332.1.1.4.1.2) cannot be\
+      \ pulled into an item -- the\ntable has an unbounded index. Only the logged and dropped counters\
+      \ are\npolled, which tell you when to go read it. On 6.4 or later, add a walk[]\nitem against that\
+      \ column.\n\nLink 'Cisco IOS by SNMP' alongside this template for CPU, memory,\nenvironment and\
+      \ interface data. With TDM links, also link the interface\ntemplate so IF-MIB error counters on\
+      \ the serial or channelised interfaces\ncan be correlated against SUERM failures via the link ifIndex\
+      \ item.\n"
     groups:
     - name: Templates/Net
     items:
-    - uuid: 5ab2dfc5faad4d71be5cdaf47d0f4f82
+    - uuid: 143d6e488227494395542fad13d5ee7f
       name: 'SP: Self point code'
       type: SNMP_AGENT
       key: itp.sp.pointcode
@@ -27,7 +79,7 @@ zabbix_export:
       - type: DISCARD_UNCHANGED_HEARTBEAT
         parameters:
         - 1d
-    - uuid: 08c37c1753014341a6335fbf6f3a215d
+    - uuid: a3cea070182e46a8bf262190b5ef3a7b
       name: 'SP: SS7 variant'
       type: SNMP_AGENT
       key: itp.sp.variant
@@ -39,7 +91,7 @@ zabbix_export:
       preprocessing: *id001
       valuemap:
         name: ITP SS7 variant
-    - uuid: 8c7f26f0be1a47a0a68077a5cfc1f523
+    - uuid: 0801817c6ac540f9be8d12f96c88aee6
       name: 'SP: Network indicator'
       type: SNMP_AGENT
       key: itp.sp.ni
@@ -51,7 +103,7 @@ zabbix_export:
       preprocessing: *id001
       valuemap:
         name: ITP network indicator
-    - uuid: 43d90ad274b64425af2877f2da0b3618
+    - uuid: 84cb0e6834b24d7ea64756949ac9f48a
       name: 'SP: Route table name'
       type: SNMP_AGENT
       key: itp.sp.routetable
@@ -61,7 +113,7 @@ zabbix_export:
       value_type: CHAR
       trends: '0'
       preprocessing: *id001
-    - uuid: fceaf1168043476cb2dbddd5ee1647b7
+    - uuid: f9c08986eb14423fb3a94aa240e02a96
       name: 'SP: Transfer restricted enabled'
       type: SNMP_AGENT
       key: itp.sp.tfr
@@ -73,7 +125,7 @@ zabbix_export:
       preprocessing: *id001
       valuemap:
         name: ITP truth value
-    - uuid: 3a67346bc1a14fb9a2e14651ebca2a4f
+    - uuid: 80f419a22fee468f86b788da8853dff1
       name: 'SP: Multiple congestion levels enabled'
       type: SNMP_AGENT
       key: itp.sp.conglevels
@@ -85,7 +137,7 @@ zabbix_export:
       preprocessing: *id001
       valuemap:
         name: ITP truth value
-    - uuid: ef0ea1d648af4199a0a0a86b8bf121b7
+    - uuid: f91c8ad059c54ca1bc03d673ba81a797
       name: 'SP: MTP3 offload mode'
       type: SNMP_AGENT
       key: itp.sp.mtp3offload
@@ -97,7 +149,7 @@ zabbix_export:
       preprocessing: *id001
       valuemap:
         name: ITP MTP3 offload mode
-    - uuid: 0b25f3fd922c471f89fdc2f75a6b6057
+    - uuid: f15d08b419ee40ac976a2094fe2600f1
       name: 'SP: Redundancy mode'
       type: SNMP_AGENT
       key: itp.sp.redundancy
@@ -109,7 +161,7 @@ zabbix_export:
       preprocessing: *id001
       valuemap:
         name: ITP redundancy mode
-    - uuid: d3b2d570ca3a4c729655fc5c2d090a9d
+    - uuid: 6935073b59c548adbac85d67f5ce1d26
       name: 'SP: Link utilization sample interval'
       type: SNMP_AGENT
       key: itp.sp.utilsample
@@ -120,7 +172,7 @@ zabbix_export:
       trends: 365d
       units: s
       preprocessing: *id001
-    - uuid: 1e49a2742c7248ff93c2154243db7209
+    - uuid: 587d18fbe4ae49f18bb60c7b88ed9069
       name: 'SP: Link utilization threshold'
       type: SNMP_AGENT
       key: itp.sp.utilthreshold
@@ -133,7 +185,7 @@ zabbix_export:
       description: cgspUtilThreshold. The percentage the ITP itself uses to set cgspLinkUtilState, which
         the per-link triggers key off.
       preprocessing: *id001
-    - uuid: 83a8f84fa0ad4ab9bed0823ddebea721
+    - uuid: 3e1396799eb645ac9128f3e0a14fabf9
       name: 'ITP: Event sequence number'
       type: SNMP_AGENT
       key: itp.eventseq
@@ -145,12 +197,12 @@ zabbix_export:
       description: cgspEventSequenceNumber. Increments on every notifiable event. Climbing while no trap
         arrives means traps are being generated but lost or filtered.
       triggers:
-      - uuid: a379803f8d8c49c0bbc0fd204d8cda35
+      - uuid: 4e138f601ce34f78bfab9ef6c092405f
         expression: change(/Cisco ITP SS7 by SNMP/itp.eventseq)>0
         name: 'ITP: Signalling point events occurring'
         priority: INFO
         manual_close: 'YES'
-    - uuid: e2fc548bae654521ba41919db35e70d2
+    - uuid: 9dc857d63a164669baccb985bb51bdc4
       name: 'ITP: XUA ASP config last changed'
       type: SNMP_AGENT
       key: itp.xua.aspchange
@@ -160,7 +212,7 @@ zabbix_export:
       value_type: UNSIGNED
       trends: 365d
       units: uptime
-    - uuid: 1b8f1c227cec42ed9171c195fa7f4d3e
+    - uuid: 3dfdd4f0e1284e9b910d6d282e09bbdf
       name: 'ITP: XUA AS config last changed'
       type: SNMP_AGENT
       key: itp.xua.aschange
@@ -170,7 +222,7 @@ zabbix_export:
       value_type: UNSIGNED
       trends: 365d
       units: uptime
-    - uuid: b632ce398ab44844b53cb49814113cc7
+    - uuid: 5cb3b53d8198409ba1428556044a99f2
       name: 'SCCP: GTT translate sample interval'
       type: SNMP_AGENT
       key: itp.sccp.gttsample
@@ -181,7 +233,7 @@ zabbix_export:
       trends: 365d
       units: s
       preprocessing: *id001
-    - uuid: 7a8a59fac6424cfba8d84c5b20baa0fd
+    - uuid: 0dfa38f14a90484bbf2610be6e4bdcb0
       name: 'SCCP: GTT translate period'
       type: SNMP_AGENT
       key: itp.sccp.gttperiod
@@ -192,7 +244,7 @@ zabbix_export:
       trends: 365d
       units: s
       preprocessing: *id001
-    - uuid: 3a1d8c7b34bb49feb303122f39a071a0
+    - uuid: 7c9bf1f14a37469a86d5ee3f0523bf3c
       name: 'SCCP: GTT error period'
       type: SNMP_AGENT
       key: itp.sccp.gtterrperiod
@@ -203,7 +255,7 @@ zabbix_export:
       trends: 365d
       units: s
       preprocessing: *id001
-    - uuid: 2b1f56f6a23143fda58785e09b97fcc8
+    - uuid: b580216dc3124efb958354e5ef3260de
       name: 'SCCP: GTT error recovery count'
       type: SNMP_AGENT
       key: itp.sccp.gtterrrecovery
@@ -213,7 +265,7 @@ zabbix_export:
       value_type: UNSIGNED
       trends: 365d
       preprocessing: *id001
-    - uuid: dbe18aaf8ea14d3cba1c9859df4bb558
+    - uuid: 86dd428ec9e94792bd1a1ac3c0f97232
       name: 'Trap gate: Linkset state change'
       type: SNMP_AGENT
       key: itp.trapgate.linkset
@@ -225,7 +277,7 @@ zabbix_export:
       description: GSP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 1b6c0a9691ce415db7f4ddc84b7b0d21
+      - uuid: f1ce5902dd6e4404af134df54453a0f7
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.linkset)=2
         name: 'ITP: Linkset state change traps are disabled'
         priority: INFO
@@ -233,7 +285,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: fef8febc38c74b59af36127145581038
+    - uuid: 7d65d8840f244ce7bf91effecba70d16
       name: 'Trap gate: Link state change'
       type: SNMP_AGENT
       key: itp.trapgate.link
@@ -245,7 +297,7 @@ zabbix_export:
       description: GSP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 8464d16d690b4d51aa680180ef1bde5b
+      - uuid: da0ccdeec75d42a29d52ac675403a14e
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.link)=2
         name: 'ITP: Link state change traps are disabled'
         priority: INFO
@@ -253,7 +305,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: fcd1899c25dc416eaa916cb324397194
+    - uuid: dfbbea2f80d2459cb671860ee1d7e0a5
       name: 'Trap gate: Congestion'
       type: SNMP_AGENT
       key: itp.trapgate.congestion
@@ -265,7 +317,7 @@ zabbix_export:
       description: GSP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 81a677442bb1491989d4a301ef2d3f23
+      - uuid: fb528c5c777d41b18743ef6eba01df9c
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.congestion)=2
         name: 'ITP: Congestion traps are disabled'
         priority: INFO
@@ -273,7 +325,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: 9ab819d16afa42c985d3a7c0e12c9cc1
+    - uuid: 867d08efbbd842d7ada1f0d29f503b0b
       name: 'Trap gate: Link utilization'
       type: SNMP_AGENT
       key: itp.trapgate.linkutil
@@ -285,7 +337,7 @@ zabbix_export:
       description: GSP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 879012f3ccba4d9591e3b58b5f507130
+      - uuid: 4bfa94cbe45e4a6dbe259fef1ff9e0d9
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.linkutil)=2
         name: 'ITP: Link utilization traps are disabled'
         priority: INFO
@@ -293,7 +345,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: c7d7c06be22445aabd1d48c94c028316
+    - uuid: b2c17ebd4741404d954ee655fe730258
       name: 'Trap gate: MTP3 isolation'
       type: SNMP_AGENT
       key: itp.trapgate.isolation
@@ -305,7 +357,7 @@ zabbix_export:
       description: GSP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: a27ff2b9258c4c6889da357da283ca0a
+      - uuid: 3d883b1f3a254a7c83f71c2ac3ecdfca
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.isolation)=2
         name: 'ITP: MTP3 isolation traps are disabled'
         priority: INFO
@@ -313,7 +365,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: a06f55c9f13d40dca53b3595cdebad49
+    - uuid: 6e6f177ad07b4f8bbe0fe6be4b20b1d6
       name: 'Trap gate: XUA state change'
       type: SNMP_AGENT
       key: itp.trapgate.xua
@@ -325,7 +377,7 @@ zabbix_export:
       description: XUA notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 6184ebead12341cfa981aecfac381963
+      - uuid: b4c808d311904d2a8c1a3d062c1db21c
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.xua)=2
         name: 'ITP: XUA state change traps are disabled'
         priority: INFO
@@ -333,7 +385,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: 970d89cc686040c99f06f087e7f14a2a
+    - uuid: 44e7350a3e8d4516b90e7c27a6a35654
       name: 'Trap gate: SCCP mated-application state'
       type: SNMP_AGENT
       key: itp.trapgate.sccpmap
@@ -345,7 +397,7 @@ zabbix_export:
       description: GSCCP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 1560f13344794a96a19fd95d3050465b
+      - uuid: 6e0c692192d04d64a55e47324acf28c4
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.sccpmap)=2
         name: 'ITP: SCCP mated-application state traps are disabled'
         priority: INFO
@@ -353,7 +405,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: fa4ad3a795824e44a6c090a70aac074b
+    - uuid: e5bfeaa1e2ff4da38a9d267ca49e5621
       name: 'Trap gate: SCCP GTT table load'
       type: SNMP_AGENT
       key: itp.trapgate.sccpload
@@ -365,7 +417,7 @@ zabbix_export:
       description: GSCCP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 768a8894ca064b44ba10a0f1a78b23e1
+      - uuid: 2f97e439e00e4736a2a78ee494dcf971
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.sccpload)=2
         name: 'ITP: SCCP GTT table load traps are disabled'
         priority: INFO
@@ -373,7 +425,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: 78346326bf5244c481cb6df8fd87c681
+    - uuid: fe55f9a6f81546bcb5e43e951af79543
       name: 'Trap gate: SCCP GTT translation errors'
       type: SNMP_AGENT
       key: itp.trapgate.sccperr
@@ -385,7 +437,7 @@ zabbix_export:
       description: GSCCP notification enable flag. Disabled by default on IOS.
       preprocessing: *id001
       triggers:
-      - uuid: 2a0f4f18c62a42e28313bf8bc226cd2e
+      - uuid: 6dd3a7b2a5e645418109dc63cfd1709b
         expression: last(/Cisco ITP SS7 by SNMP/itp.trapgate.sccperr)=2
         name: 'ITP: SCCP GTT translation errors traps are disabled'
         priority: INFO
@@ -393,7 +445,7 @@ zabbix_export:
         description: Zabbix will not receive this trap family. Polled state still works.
       valuemap:
         name: ITP truth value
-    - uuid: 1b5cb652b405478c9778e9403a9df3be
+    - uuid: 76b6e132ce0a49298f28f43b05ae156e
       name: 'SCCP: Total messages'
       type: SNMP_AGENT
       key: itp.sccp.total
@@ -407,7 +459,7 @@ zabbix_export:
       - type: CHANGE_PER_SECOND
         parameters:
         - ''
-    - uuid: e7abecfdc02c447d81368dd4d6f2cd7c
+    - uuid: a431268e187b4be7a385c0598e2f2c64
       name: 'SCCP: Locally addressed messages'
       type: SNMP_AGENT
       key: itp.sccp.local
@@ -418,7 +470,7 @@ zabbix_export:
       units: '!msg/s'
       description: cgsccpInstLocalMsgs
       preprocessing: *id002
-    - uuid: 8db8991bc2274ceaabb3dacd91784820
+    - uuid: 12fe1f376750461894b6cb430da172dc
       name: 'SCCP: Total GTT messages'
       type: SNMP_AGENT
       key: itp.sccp.gtt
@@ -429,7 +481,7 @@ zabbix_export:
       units: '!msg/s'
       description: cgsccpInstTotalGttMsgs
       preprocessing: *id002
-    - uuid: e30887bc5e2e4cba979991ee5e1d802e
+    - uuid: eacbbd79f9fd4675aa6f33cce76c1a52
       name: 'SCCP: UDT sent'
       type: SNMP_AGENT
       key: itp.sccp.udttx
@@ -440,7 +492,7 @@ zabbix_export:
       units: '!msg/s'
       description: cgsccpInstUDTMsgsSent
       preprocessing: *id002
-    - uuid: f25bc4077d24456fa5fedb10cb818ef0
+    - uuid: 5c33836e0ac546d5b93387148704efbc
       name: 'SCCP: UDT received'
       type: SNMP_AGENT
       key: itp.sccp.udtrx
@@ -451,7 +503,7 @@ zabbix_export:
       units: '!msg/s'
       description: cgsccpInstUDTMsgsRcvd
       preprocessing: *id002
-    - uuid: f8a786b44f1442e19914f0b549a530f9
+    - uuid: 6ca4af867c6b422cbdc62de0c70c0fb8
       name: 'SCCP: XUDT sent'
       type: SNMP_AGENT
       key: itp.sccp.xudttx
@@ -462,7 +514,7 @@ zabbix_export:
       units: '!msg/s'
       description: cgsccpInstXUDTMsgsSent
       preprocessing: *id002
-    - uuid: fa97677eef31405aa28ee8db72c7da96
+    - uuid: 17046bc176d34351b41408b79143f944
       name: 'SCCP: XUDT received'
       type: SNMP_AGENT
       key: itp.sccp.xudtrx
@@ -473,7 +525,7 @@ zabbix_export:
       units: '!msg/s'
       description: cgsccpInstXUDTMsgsRcvd
       preprocessing: *id002
-    - uuid: 5c1578c6b2544561b2e394a9b779e403
+    - uuid: 3c24e979211f4f2f9088e91f7ee3e41c
       name: 'SCCP error: Routing failures (Q.752 7.1)'
       type: SNMP_AGENT
       key: itp.sccp.err.q752t7e1
@@ -488,12 +540,12 @@ zabbix_export:
         parameters:
         - ''
       triggers:
-      - uuid: 37f0c53af9aa46e88dbd4d68b17032fd
+      - uuid: 5642579e379a4d7da1d2153b0ee4580a
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.err.q752t7e1,15m)>0
         name: 'SCCP: Routing failures (Q.752 7.1)'
         priority: HIGH
         manual_close: 'YES'
-    - uuid: 6c1a6056b7fe488ca12f1baf0756c98a
+    - uuid: ec7af65d5f8e45f1a7795f2042afa36c
       name: 'SCCP error: Invalid GTT format'
       type: SNMP_AGENT
       key: itp.sccp.err.invalidgtt
@@ -505,12 +557,12 @@ zabbix_export:
       description: Stored as the per-interval delta rather than the raw counter.
       preprocessing: *id003
       triggers:
-      - uuid: 06621e05f6db4f4187136dd6db53bd88
+      - uuid: 57e5e1928b16440b85ecca45bf2e28b6
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.err.invalidgtt,15m)>0
         name: 'SCCP: Invalid GTT format'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: 7db9df04a18c44b097942caf291d3aed
+    - uuid: 140d4038e41a4a1aa8ea68d0f82c7268
       name: 'SCCP error: Syntax errors (Q.752 7.13)'
       type: SNMP_AGENT
       key: itp.sccp.err.q752t7e13
@@ -522,12 +574,12 @@ zabbix_export:
       description: Stored as the per-interval delta rather than the raw counter.
       preprocessing: *id003
       triggers:
-      - uuid: 706f3e24cfcc479992d4bfb34f0b817b
+      - uuid: de45b700bdd94b61af924b9fd459979d
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.err.q752t7e13,15m)>0
         name: 'SCCP: Syntax errors (Q.752 7.13)'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: 8b7506aa540c4018984d799130fbcd53
+    - uuid: 910edcb1c9644113b39c55bca5e54388
       name: 'SCCP error: Mated application not found'
       type: SNMP_AGENT
       key: itp.sccp.err.mapnotfound
@@ -539,12 +591,12 @@ zabbix_export:
       description: Stored as the per-interval delta rather than the raw counter.
       preprocessing: *id003
       triggers:
-      - uuid: 9bbbb248fcc14f68a0d7c992f8860937
+      - uuid: ffefa520682042c5b99e3ed15bba975b
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.err.mapnotfound,15m)>0
         name: 'SCCP: Mated application not found'
         priority: HIGH
         manual_close: 'YES'
-    - uuid: 387d283fe3d4451787409f28c35892e0
+    - uuid: 990ff5cc430744cf89f30bad154810e6
       name: 'SCCP error: GTT failures (Q.752 7.7)'
       type: SNMP_AGENT
       key: itp.sccp.err.q752t7e7
@@ -556,12 +608,12 @@ zabbix_export:
       description: Stored as the per-interval delta rather than the raw counter.
       preprocessing: *id003
       triggers:
-      - uuid: f6f72f1a9f0d4bb2a2634c0b4aadf2d8
+      - uuid: 31e1ab3c88f5425880da4d91e5ee0341
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.err.q752t7e7,15m)>0
         name: 'SCCP: GTT failures (Q.752 7.7)'
         priority: HIGH
         manual_close: 'YES'
-    - uuid: e26b21847ca94de4ad881780630cfc0c
+    - uuid: 262ff99f955d4a09b979a72834bcbd08
       name: 'SCCP error: SCCP unqualified'
       type: SNMP_AGENT
       key: itp.sccp.err.unqualified
@@ -573,12 +625,12 @@ zabbix_export:
       description: Stored as the per-interval delta rather than the raw counter.
       preprocessing: *id003
       triggers:
-      - uuid: fb313e776dbd4a8cab73615d7816b73e
+      - uuid: 156b4250d25e45c69db8d6720dc047da
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.err.unqualified,15m)>0
         name: 'SCCP: SCCP unqualified'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: 083a3b625f2040779c5173d34e8d60c1
+    - uuid: ab7b7e1ae5d944478a8e587a91b78ab4
       name: 'SCCP: GTT error indicator'
       type: SNMP_AGENT
       key: itp.sccp.errind
@@ -590,13 +642,13 @@ zabbix_export:
       description: cgsccpInstErrorIndicator. Set true while GTT translation errors exceed the configured
         rate over cgsccpGttErrorPeriod.
       triggers:
-      - uuid: 07e3cc674fbc44d0adec772a9ca3786c
+      - uuid: 2ff6de5eda254f58b1d244bd52e52ef6
         expression: last(/Cisco ITP SS7 by SNMP/itp.sccp.errind)=1
         name: 'SCCP: GTT translation error rate exceeded'
         priority: HIGH
       valuemap:
         name: ITP truth value
-    - uuid: 7440b18eae614e4eae3f4c29556e5bac
+    - uuid: 89d30ce511594e399b98b137a1100479
       name: 'SCCP: GTT table load status'
       type: SNMP_AGENT
       key: itp.sccp.loadstatus
@@ -610,12 +662,12 @@ zabbix_export:
         value.
       preprocessing: *id001
       triggers:
-      - uuid: 19f8e76fbfd34be094bf739705336aef
+      - uuid: 7508d445e1234579af4da32045fe49d8
         expression: change(/Cisco ITP SS7 by SNMP/itp.sccp.loadstatus)<>0
         name: 'SCCP: GTT table load status changed'
         priority: WARNING
         manual_close: 'YES'
-    - uuid: ccc8ef0d41f642f7a1c6348a7555fc45
+    - uuid: b41ebd64b4d54b20993ac7db1b665e68
       name: 'ITP: SNMP trap catcher'
       type: SNMP_TRAP
       key: snmptrap["cgsp|cItp|cgsccp"]
@@ -624,41 +676,43 @@ zabbix_export:
       value_type: LOG
       trends: '0'
       description: Catches ITP notifications forwarded by snmptrapd, matched on the cgsp, cItp and cgsccp
-        object-name prefixes. Load the ITP MIBs on the trap receiver so notifications resolve to symbolic
-        names, otherwise nothing matches this regexp and every ITP trap lands in the generic snmptrap.fallback
-        item instead.
+        object-name prefixes -- these appear in the varbinds of every ITP trap. Note that the NOTIFICATION
+        names themselves use the longer ciscoItpXua* / ciscoGsp* form, which is why the per-family triggers
+        match on the leading-c-less ItpXua* pattern. Load the ITP MIBs on the trap receiver so notifications
+        resolve to symbolic names, otherwise nothing matches this regexp and every ITP trap lands in the
+        generic snmptrap.fallback item instead.
       triggers:
-      - uuid: 92bd6fcae70a46928ef15fa82d9c16a0
+      - uuid: 04c69cc4eb2d4ad68709b543d8b31310
         expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","[Ii]solat")=1
         name: 'ITP: MTP3 isolation trap received'
         priority: DISASTER
         manual_close: 'YES'
-      - uuid: bfba2a1f51cf4b279ee76f89244cce76
-        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cItpXuaAsStateChange")=1
+      - uuid: e886e83856174d1582b9b95ac67b1991
+        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","ItpXuaAsStateChange")=1
         name: 'ITP: AS state change trap received'
         priority: HIGH
         manual_close: 'YES'
-      - uuid: a09706290f4247f085ab334941432a19
-        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cItpXuaAspStateChange")=1
+      - uuid: 8e83012e380e481abf9f97e43a4a3363
+        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","ItpXuaAspStateChange")=1
         name: 'ITP: ASP state change trap received'
         priority: HIGH
         manual_close: 'YES'
-      - uuid: e4182e2208254ea6a7b3072a28c6a972
-        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cItpXuaSgmStateChange")=1
+      - uuid: 7966c82b03ad47878b96412468dd740d
+        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","ItpXuaSgmStateChange")=1
         name: 'ITP: SG mate state change trap received'
         priority: AVERAGE
         manual_close: 'YES'
-      - uuid: 113c5d01f2454e8598b6ec0197141239
-        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cItpXua.*CongChange")=1
+      - uuid: 9b2410ca66314ba79573d3ba97e15c10
+        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","ItpXua.*CongChange")=1
         name: 'ITP: XUA congestion trap received'
         priority: AVERAGE
         manual_close: 'YES'
-      - uuid: 4a6ceff4d22c4948a8b52b68f0a7df09
+      - uuid: 3370925ed3e04b13a8ded2c813817493
         expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cgsccp")=1
         name: 'ITP: SCCP or GTT trap received'
         priority: AVERAGE
         manual_close: 'YES'
-      - uuid: 5a41732be2634d9b9527c83f7b8d70fb
+      - uuid: e67a7abed2ca4035a7d7a341a51ca974
         expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","[Dd]estination.*([Ii]naccessible|[Uu]navailable|[Pp]rohibit)")=1
         name: 'ITP: Destination unreachable trap received'
         priority: DISASTER
@@ -666,28 +720,28 @@ zabbix_export:
         description: A destination point code became unreachable. This comes from the gw-dest-state trap
           family. There is no polled equivalent on this image -- CISCO-ITP-RT-MIB (.9.9.228) returns nothing
           -- so this trap and the GSP2 MTP3 event-log counter are the only two signals for route state.
-      - uuid: 19ea26493f2f488fae1c2917fde87a26
-        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cItpRt")=1
+      - uuid: 3a40152622da40f8bbe1c420d16a61e1
+        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","ItpRt")=1
         name: 'ITP: Route state or route management trap received'
         priority: HIGH
         manual_close: 'YES'
         description: Catch for the gw-dest-state, gw-route-mgmt-state and gw-route-load families, which
           live in CISCO-ITP-RT-MIB. The exact notification names on this image were not confirmed, so
           this matches on the cItpRt object-name prefix. Split it once you have seen a real one arrive.
-      - uuid: 1132728bc17547ddaa76eccc92b68fd3
-        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cItpMsu")=1
+      - uuid: 46cddee8f98543f283218372a10e3e2f
+        expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","ItpMsu")=1
         name: 'ITP: MSU rate threshold trap received'
         priority: AVERAGE
         manual_close: 'YES'
         description: From the msu-rates family. Only fires if MSU rate thresholds are configured.
-      - uuid: ef7e1f43bc904d618ce422fc314d1674
+      - uuid: e7f47387cb954440b0c31049e768c38d
         expression: find(/Cisco ITP SS7 by SNMP/snmptrap["cgsp|cItp|cgsccp"],,"regexp","cgsp")=1
         name: 'ITP: Signalling point trap received'
         priority: AVERAGE
         manual_close: 'YES'
         description: Generic catch for GSP and GSP2 notifications.
     discovery_rules:
-    - uuid: 65c26d1f04c44f1981aa5401d0135138
+    - uuid: 6835c2942d7c4d6090957d374dde9101
       name: Point code discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#PC}, .1.3.6.1.4.1.9.9.336.1.4.1.1.4]
@@ -695,7 +749,7 @@ zabbix_export:
       delay: 6h
       lifetime: 30d
       item_prototypes:
-      - uuid: 3872f2a6e146459fbd15fe19b7ce1121
+      - uuid: ea007ddfc0314d908df7b41f3fca302c
         name: 'Point code {#PC}: Type'
         type: SNMP_AGENT
         key: itp.pc.type[{#SNMPINDEX}]
@@ -708,7 +762,7 @@ zabbix_export:
           destinations read 4; the full enumeration was not confirmed.
         preprocessing: *id001
       description: cgspPointCodeTable. {#PC} is the dotted display form.
-    - uuid: 8a85bed3e0ec4bc4a4cdbb0880d961f9
+    - uuid: dc0b61f873914cb9b12b8e22995fd345
       name: Linkset discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#STATE}, .1.3.6.1.4.1.9.9.336.1.5.1.1.6]
@@ -716,7 +770,7 @@ zabbix_export:
       delay: 1h
       lifetime: 30d
       item_prototypes:
-      - uuid: 814e121a5e294d4c818f31241721baec
+      - uuid: 963df474753b4a5894e16b85cba139ec
         name: 'Linkset [{#NAME}]: State'
         type: SNMP_AGENT
         key: itp.ls.state[{#SNMPINDEX}]
@@ -727,7 +781,7 @@ zabbix_export:
         trends: 365d
         description: cgspLinksetState. Enumeration not confirmed; trigger fires on change rather than
           on a specific value.
-      - uuid: 345a510dbbd04e5cb93d6604b3336794
+      - uuid: 75cf2caee63e49b58af4cf9fd368b45e
         name: 'Linkset [{#NAME}]: Adjacent point code'
         type: SNMP_AGENT
         key: itp.ls.apc[{#SNMPINDEX}]
@@ -737,7 +791,7 @@ zabbix_export:
         value_type: CHAR
         trends: '0'
         preprocessing: *id001
-      - uuid: ff3b9be7f7b3436dbe186afdf7fb8732
+      - uuid: 3a65d533eacb4ce99c98dccc41854a34
         name: 'Linkset [{#NAME}]: Source point code'
         type: SNMP_AGENT
         key: itp.ls.spc[{#SNMPINDEX}]
@@ -747,7 +801,7 @@ zabbix_export:
         value_type: CHAR
         trends: '0'
         preprocessing: *id001
-      - uuid: d8c81db0f9ce460e8c88c00f69cf7071
+      - uuid: c2520c38e5d24a8698b6bcde832439dc
         name: 'Linkset [{#NAME}]: Configured links'
         type: SNMP_AGENT
         key: itp.ls.numlinks[{#SNMPINDEX}]
@@ -757,7 +811,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id001
-      - uuid: 72200d62b96c4924842640762c14d160
+      - uuid: 0bf908c2f74a428ca6524bde5eeb3716
         name: 'Linkset [{#NAME}]: Seconds in service'
         type: SNMP_AGENT
         key: itp.ls.insvc[{#SNMPINDEX}]
@@ -767,7 +821,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         units: s
-      - uuid: 1c146306be5048c7ae100d339a0d776c
+      - uuid: 586632ef681c47a6b1e8c4d581feb917
         name: 'Linkset [{#NAME}]: Seconds out of service'
         type: SNMP_AGENT
         key: itp.ls.outsvc[{#SNMPINDEX}]
@@ -790,19 +844,19 @@ zabbix_export:
           \       if (s.length) names.push(s);\n    }\n    row['{#NAME}'] = names.join(' / ');\n});\n\
           return JSON.stringify(rows);"
       trigger_prototypes:
-      - uuid: 23238a0d13b44ba5a5cc3571ed0304ca
+      - uuid: 737e76e42c654f239d9bc370b9c2333a
         expression: change(/Cisco ITP SS7 by SNMP/itp.ls.state[{#SNMPINDEX}])<>0
         name: 'Linkset {#NAME}: State changed'
         priority: WARNING
         manual_close: 'YES'
-      - uuid: 8643d241c3d74a3aaf120a07d855d379
+      - uuid: 9ccfcbd686df49349504a0cd54583d8c
         expression: change(/Cisco ITP SS7 by SNMP/itp.ls.outsvc[{#SNMPINDEX}])>0
         name: 'Linkset {#NAME}: Accumulating out-of-service time'
         priority: AVERAGE
         manual_close: 'YES'
         description: The out-of-service counter advanced between polls, so the linkset was down for part
           of that interval.
-    - uuid: d5195fab2d9642bba55a492fd58f941d
+    - uuid: 33e2995a54d2471d8bf96b18e4ee84b3
       name: Signalling link discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#STATE}, .1.3.6.1.4.1.9.9.336.1.6.1.1.3]
@@ -810,7 +864,7 @@ zabbix_export:
       delay: 1h
       lifetime: 30d
       item_prototypes:
-      - uuid: 54248c31e6504ec897606970112044dc
+      - uuid: 57f7c7544a5d4c9cb4a00df8a2d1bebd
         name: 'Link [{#LINKSET}] SLC {#SLC}: State'
         type: SNMP_AGENT
         key: itp.lnk.state[{#SNMPINDEX}]
@@ -820,7 +874,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         description: cgspLinkState. Enumeration not confirmed.
-      - uuid: 8fcf9ebc72dc4821ac1390fc1de83b04
+      - uuid: 377207c34f6c42e7a1ca8bc0430bae9e
         name: 'Link [{#LINKSET}] SLC {#SLC}: State reason'
         type: SNMP_AGENT
         key: itp.lnk.reason[{#SNMPINDEX}]
@@ -829,7 +883,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.336.1.6.1.1.4.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: 5b7df0643d404d9c8fd6b544f7e3dd95
+      - uuid: d44fe72a69d24b13ab765b4bbb714c08
         name: 'Link [{#LINKSET}] SLC {#SLC}: Type'
         type: SNMP_AGENT
         key: itp.lnk.type[{#SNMPINDEX}]
@@ -840,7 +894,7 @@ zabbix_export:
         trends: 365d
         description: 'cgspLinkType: serial, HSL/ATM or sctpIp.'
         preprocessing: *id001
-      - uuid: b4d4b40e3bdd45de8d9250c36416d4cd
+      - uuid: 642fedb690ae44c2bf163962648faf73
         name: 'Link [{#LINKSET}] SLC {#SLC}: Congestion level'
         type: SNMP_AGENT
         key: itp.lnk.cong[{#SNMPINDEX}]
@@ -849,7 +903,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.336.1.6.1.1.11.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: 9d89e5efd0ab4479bd7294626b9fa06f
+      - uuid: 46e178318f904d26bf23d6d741181035
         name: 'Link [{#LINKSET}] SLC {#SLC}: Receive congestion level'
         type: SNMP_AGENT
         key: itp.lnk.rxcong[{#SNMPINDEX}]
@@ -858,7 +912,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.336.1.6.1.1.96.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: 35738a8d22b54ab090ba52df6563c723
+      - uuid: a8ca2dd4c825499e95902ab106930e35
         name: 'Link [{#LINKSET}] SLC {#SLC}: Utilization, received'
         type: SNMP_AGENT
         key: itp.lnk.utilrx[{#SNMPINDEX}]
@@ -868,7 +922,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         units: '%'
-      - uuid: c7eb17d65c9b45d39b5167aa99122369
+      - uuid: 54c1a219648f4570bf1a243b0f32df3b
         name: 'Link [{#LINKSET}] SLC {#SLC}: Utilization, sent'
         type: SNMP_AGENT
         key: itp.lnk.utiltx[{#SNMPINDEX}]
@@ -878,7 +932,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         units: '%'
-      - uuid: fad9d1c36e10491e903ed0cf2a5ee486
+      - uuid: c92e2aa24eed44a78292569a8b283995
         name: 'Link [{#LINKSET}] SLC {#SLC}: Utilization state, received'
         type: SNMP_AGENT
         key: itp.lnk.utilstrx[{#SNMPINDEX}]
@@ -889,7 +943,7 @@ zabbix_export:
         trends: 365d
         valuemap:
           name: ITP link utilization state
-      - uuid: 848cc67acfd145cf8e3565de27237e60
+      - uuid: fef32c607bbe431e906c6087a2f27b91
         name: 'Link [{#LINKSET}] SLC {#SLC}: Utilization state, sent'
         type: SNMP_AGENT
         key: itp.lnk.utilsttx[{#SNMPINDEX}]
@@ -900,7 +954,7 @@ zabbix_export:
         trends: 365d
         valuemap:
           name: ITP link utilization state
-      - uuid: b167814c8d224e9f8ef74184c0f4c2dd
+      - uuid: d2c646d06e9d439091cd4a2c490fffaf
         name: 'Link [{#LINKSET}] SLC {#SLC}: Transmit queue depth'
         type: SNMP_AGENT
         key: itp.lnk.queue[{#SNMPINDEX}]
@@ -909,7 +963,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.336.1.6.1.1.8.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: b5fee540ae364366bc7f1b3ac607ce8f
+      - uuid: 1b4db1be34924091bec60ef8c269c9a4
         name: 'Link [{#LINKSET}] SLC {#SLC}: Dropped packets'
         type: SNMP_AGENT
         key: itp.lnk.dropped[{#SNMPINDEX}]
@@ -919,7 +973,7 @@ zabbix_export:
         trends: 365d
         units: pps
         preprocessing: *id002
-      - uuid: 8a8c0cfcfe874f80aa020ceb064ee4d7
+      - uuid: f196ecd8c7744f2297e5d023d866df4f
         name: 'Link [{#LINKSET}] SLC {#SLC}: Signalling link test result'
         type: SNMP_AGENT
         key: itp.lnk.test[{#SNMPINDEX}]
@@ -930,7 +984,7 @@ zabbix_export:
         trends: 365d
         valuemap:
           name: ITP link test result
-      - uuid: 1702d47282614906b30888b133a317aa
+      - uuid: c4a496541952487d945954db7e57c40d
         name: 'Link [{#LINKSET}] SLC {#SLC}: Unavailable seconds (Q.752 1.1)'
         type: SNMP_AGENT
         key: itp.lnk.unavail[{#SNMPINDEX}]
@@ -940,7 +994,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         units: s
-      - uuid: 53393e2f115a48ee8c7d091699145fd1
+      - uuid: d4868a1b7a344ae4be20acb23d0a934e
         name: 'Link [{#LINKSET}] SLC {#SLC}: MSUs transmitted (Q.752 3.2)'
         type: SNMP_AGENT
         key: itp.lnk.msutx[{#SNMPINDEX}]
@@ -950,7 +1004,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: e5b39360f63545e4bea1cd7ff844cedb
+      - uuid: e954d011e8f544178756f795e2c79c91
         name: 'Link [{#LINKSET}] SLC {#SLC}: MSUs received (Q.752 3.3)'
         type: SNMP_AGENT
         key: itp.lnk.msurx[{#SNMPINDEX}]
@@ -960,7 +1014,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: 29409944ba4948d69d4a7723ee74ce2d
+      - uuid: e32b8b3433834c3bbac2fdd78224d8b1
         name: 'Link [{#LINKSET}] SLC {#SLC}: SUERM failures'
         type: SNMP_AGENT
         key: itp.lnk.suerm[{#SNMPINDEX}]
@@ -972,7 +1026,7 @@ zabbix_export:
         description: cgspLinkOMSURMFailCounts. Signal Unit Error Rate Monitor failures indicate a bad
           TDM facility -- line coding, framing or a hardware fault.
         preprocessing: *id003
-      - uuid: 82956862ad4e4dad8a40b3b10fb838b3
+      - uuid: b9f77da979854864b28bbea0247c7469
         name: 'Link [{#LINKSET}] SLC {#SLC}: AERM failures'
         type: SNMP_AGENT
         key: itp.lnk.aerm[{#SNMPINDEX}]
@@ -984,7 +1038,7 @@ zabbix_export:
         description: 'cgspLinkOMAERMFailCounts. Alignment Error Rate Monitor failures: the link could
           not complete proving.'
         preprocessing: *id003
-      - uuid: 8743de3805794f3abdfbbffa1dd59ccc
+      - uuid: f7607edd715a4bb0b50e2301002a13aa
         name: 'Link [{#LINKSET}] SLC {#SLC}: Negative acknowledgements'
         type: SNMP_AGENT
         key: itp.lnk.nack[{#SNMPINDEX}]
@@ -994,7 +1048,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id003
-      - uuid: a699fa2d70534181a1c4fb6ad4b14762
+      - uuid: 5d5f5fee5daa49f2a8ae14d47cd9cffb
         name: 'Link [{#LINKSET}] SLC {#SLC}: SCTP association ID'
         type: SNMP_AGENT
         key: itp.lnk.sctpassoc[{#SNMPINDEX}]
@@ -1005,7 +1059,7 @@ zabbix_export:
         trends: 365d
         description: Populated only when cgspLinkType is sctpIp.
         preprocessing: *id001
-      - uuid: 0b9ef8f9e66a4996bf57169b769572d7
+      - uuid: bb6fcda3fdf34ca89984ee63e8cf1a71
         name: 'Link [{#LINKSET}] SLC {#SLC}: Interface index'
         type: SNMP_AGENT
         key: itp.lnk.ifindex[{#SNMPINDEX}]
@@ -1030,59 +1084,59 @@ zabbix_export:
           \        if (s.length) names.push(s);\n    }\n    row['{#LINKSET}'] = names.join(' / ') || 'unnamed';\n\
           \    row['{#SLC}'] = slc;\n});\nreturn JSON.stringify(rows);"
       trigger_prototypes:
-      - uuid: 9805bd2b5677432cb7ac0534c2b1b215
+      - uuid: ad9faaf95ea4419d8889253013e4460a
         expression: change(/Cisco ITP SS7 by SNMP/itp.lnk.state[{#SNMPINDEX}])<>0
         name: 'Link {#LINKSET} SLC {#SLC}: State changed'
         priority: WARNING
         manual_close: 'YES'
-      - uuid: d4d5edeb89d0419ea276319298db6592
+      - uuid: 391746123275441ead231b8d9ddc9639
         expression: last(/Cisco ITP SS7 by SNMP/itp.lnk.test[{#SNMPINDEX}])>0
         name: 'Link {#LINKSET} SLC {#SLC}: Signalling link test failing'
         priority: HIGH
         description: Non-zero cgspLinkTestResult. Usual causes are an OPC, SLC or NI mismatch with the
           adjacent SP.
-      - uuid: 06e98229c3fb4690a66184d3482cc288
+      - uuid: 3a8ceb9878cc409d91d5d25f7d093ba8
         expression: last(/Cisco ITP SS7 by SNMP/itp.lnk.cong[{#SNMPINDEX}])>{$ITP.LINK.CONG.MAX} or last(/Cisco
           ITP SS7 by SNMP/itp.lnk.rxcong[{#SNMPINDEX}])>{$ITP.LINK.CONG.MAX}
         name: 'Link {#LINKSET} SLC {#SLC}: MTP3 congestion'
         priority: HIGH
-      - uuid: 732f1c8ed59449158db3a04fab98b630
+      - uuid: e0ce21235a554e77a8e2fbf679f0a397
         expression: last(/Cisco ITP SS7 by SNMP/itp.lnk.utilstrx[{#SNMPINDEX}])=2 or last(/Cisco ITP SS7
           by SNMP/itp.lnk.utilsttx[{#SNMPINDEX}])=2
         name: 'Link {#LINKSET} SLC {#SLC}: Utilization over ITP threshold'
         priority: AVERAGE
         description: The ITP's own judgement against cgspUtilThreshold.
-      - uuid: 483189f2420e4a9d824448b254078604
+      - uuid: 6eba2c8889b94c87aff2a6df1dfeae31
         expression: min(/Cisco ITP SS7 by SNMP/itp.lnk.utilrx[{#SNMPINDEX}],10m)>{$ITP.LINK.UTIL.HIGH}
           or min(/Cisco ITP SS7 by SNMP/itp.lnk.utiltx[{#SNMPINDEX}],10m)>{$ITP.LINK.UTIL.HIGH}
         name: 'Link {#LINKSET} SLC {#SLC}: Utilization high'
         priority: WARNING
-      - uuid: 7d0e05983c8c4e5d82ebe4600037dea9
+      - uuid: 4296ed5282ca497eabfcffb5acf43b90
         expression: min(/Cisco ITP SS7 by SNMP/itp.lnk.dropped[{#SNMPINDEX}],5m)>0
         name: 'Link {#LINKSET} SLC {#SLC}: Dropping packets'
         priority: HIGH
-      - uuid: b49ea9c88def4b4ca612986ec197137c
+      - uuid: 5e4bb225e90a456b9757979fc8ff4cf5
         expression: min(/Cisco ITP SS7 by SNMP/itp.lnk.queue[{#SNMPINDEX}],5m)>{$ITP.LINK.QUEUE.HIGH}
         name: 'Link {#LINKSET} SLC {#SLC}: Transmit queue backing up'
         priority: AVERAGE
-      - uuid: 2b9ff1e834fd458f8680855f653c656a
+      - uuid: bc13f6a0a2e24d17af14328f088a49e2
         expression: min(/Cisco ITP SS7 by SNMP/itp.lnk.suerm[{#SNMPINDEX}],15m)>0
         name: 'Link {#LINKSET} SLC {#SLC}: SUERM failures (facility fault)'
         priority: HIGH
         manual_close: 'YES'
         description: Signal unit errors on a TDM link almost always mean a physical layer problem. Check
           the interface for line coding, framing and slip errors.
-      - uuid: 93dbe2344a034fb4b1d7a23601865daf
+      - uuid: f0d65d88f7fa4049b16fa81d958baaa8
         expression: min(/Cisco ITP SS7 by SNMP/itp.lnk.aerm[{#SNMPINDEX}],15m)>0
         name: 'Link {#LINKSET} SLC {#SLC}: AERM failures (alignment)'
         priority: AVERAGE
         manual_close: 'YES'
-      - uuid: eb830d50d0344c4da7ffcc6baa1be5f0
+      - uuid: 07b101d5c9f04077b6344189bbccae03
         expression: change(/Cisco ITP SS7 by SNMP/itp.lnk.unavail[{#SNMPINDEX}])>0
         name: 'Link {#LINKSET} SLC {#SLC}: Accumulating unavailable seconds'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: c41116a98b6645aaafbb5339614942a6
+    - uuid: 5c8ab868b1ff4566a6171ff36e7a6fc4
       name: XUA instance discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#PROTOCOL}, .1.3.6.1.4.1.9.9.253.1.2.1.1.2]
@@ -1090,7 +1144,7 @@ zabbix_export:
       delay: 1h
       lifetime: 30d
       item_prototypes:
-      - uuid: d5fa9f724d0342568cab921ca7d6b122
+      - uuid: c511cbb669114f778aa5d8ca2ebb1b4f
         name: 'XUA instance {#SNMPINDEX}: Protocol'
         type: SNMP_AGENT
         key: itp.xua.inst.proto[{#SNMPINDEX}]
@@ -1102,7 +1156,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP XUA protocol
-      - uuid: d95304d99b5a412aad7c74a927fac2a5
+      - uuid: d245765f5ec745ab85c3c987a78254e2
         name: 'XUA instance {#SNMPINDEX}: Shutdown'
         type: SNMP_AGENT
         key: itp.xua.inst.shut[{#SNMPINDEX}]
@@ -1114,7 +1168,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP truth value
-      - uuid: edbc6b7b791242a29b8cecbd6ce1a6c7
+      - uuid: d366088bbf74426d96819c04a03777fd
         name: 'XUA instance {#SNMPINDEX}: Active ASPs'
         type: SNMP_AGENT
         key: itp.xua.inst.activeasps[{#SNMPINDEX}]
@@ -1126,14 +1180,14 @@ zabbix_export:
       description: cItpXuaInstTable. The index is the listener port, so {#SNMPINDEX} is used directly
         in item names.
       trigger_prototypes:
-      - uuid: a5329874aa4244af8dd1ec76876a1d57
+      - uuid: 8d951d57ffe24aaf8132a1f935a4f45d
         expression: last(/Cisco ITP SS7 by SNMP/itp.xua.inst.activeasps[{#SNMPINDEX}])=0 and last(/Cisco
           ITP SS7 by SNMP/itp.xua.inst.shut[{#SNMPINDEX}])=2
         name: 'XUA instance {#SNMPINDEX}: No active ASPs'
         priority: DISASTER
         description: The listener is in service but no ASP is active. Nothing can be delivered to the
           IP side.
-      - uuid: 385c0dddaf4349c5a9e1f9253a3ef183
+      - uuid: 4ad5c3dafe044f3d9b39a3c386ee5251
         expression: change(/Cisco ITP SS7 by SNMP/itp.xua.inst.activeasps[{#SNMPINDEX}])<0
         name: 'XUA instance {#SNMPINDEX}: Active ASP count dropped'
         priority: AVERAGE
@@ -1142,7 +1196,7 @@ zabbix_export:
         - name: 'XUA instance {#SNMPINDEX}: No active ASPs'
           expression: last(/Cisco ITP SS7 by SNMP/itp.xua.inst.activeasps[{#SNMPINDEX}])=0 and last(/Cisco
             ITP SS7 by SNMP/itp.xua.inst.shut[{#SNMPINDEX}])=2
-    - uuid: e3d7a05675e6492a8c28a2291cd80c3c
+    - uuid: afb0d07b7f6f4eb19e9a026ac381f61b
       name: ASP discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#PROTOCOL}, .1.3.6.1.4.1.9.9.253.1.5.1.1.5]
@@ -1150,7 +1204,7 @@ zabbix_export:
       delay: 1h
       lifetime: 14d
       item_prototypes:
-      - uuid: 49bd9165c1f34daca9273a527f07cf3e
+      - uuid: da2a553106d74c14bea42b4b6a4eec28
         name: 'ASP [{#NAME}]: Congestion level'
         type: SNMP_AGENT
         key: itp.asp.cong[{#SNMPINDEX}]
@@ -1159,7 +1213,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.253.1.5.1.1.12.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: 22e48f3fca494f2eb129a4cbc2a0ffd4
+      - uuid: b5babfa7662c48a49b92725a13d06000
         name: 'ASP [{#NAME}]: Blocked'
         type: SNMP_AGENT
         key: itp.asp.blocked[{#SNMPINDEX}]
@@ -1171,7 +1225,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP truth value
-      - uuid: 0603be0798304b36b0bcdf4fc68dedf5
+      - uuid: a1949e06663e4fb9b22404f9335c9ce0
         name: 'ASP [{#NAME}]: Shutdown'
         type: SNMP_AGENT
         key: itp.asp.shut[{#SNMPINDEX}]
@@ -1183,7 +1237,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP truth value
-      - uuid: 79ff54806e1f45b7a00fe714c0037481
+      - uuid: 7317b13436634334a8c4e5aa01c945d8
         name: 'ASP [{#NAME}]: Protocol'
         type: SNMP_AGENT
         key: itp.asp.proto[{#SNMPINDEX}]
@@ -1195,7 +1249,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP XUA protocol
-      - uuid: 84d397ed3c6e46f5b77e80b631c683ba
+      - uuid: 17de22c6616142228a6e6a6f36376fd9
         name: 'ASP [{#NAME}]: Remote port'
         type: SNMP_AGENT
         key: itp.asp.rport[{#SNMPINDEX}]
@@ -1205,7 +1259,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id001
-      - uuid: c047625c3bcb49e5bb8fc3cef8718c0f
+      - uuid: e1a84b736bcc41c097690da3244a2c2d
         name: 'ASP [{#NAME}]: SCTP association ID'
         type: SNMP_AGENT
         key: itp.asp.associd[{#SNMPINDEX}]
@@ -1216,7 +1270,7 @@ zabbix_export:
         trends: 365d
         description: cItpXuaAspAssocIdU32. Changes when the association is rebuilt. This is the closest
           proxy for association flap on this image, since cItpXuaAspAssocState is not implemented.
-      - uuid: b9a3264df6364ad5aafcb3b4c92a1c01
+      - uuid: d0c8f98d2be04e73a80753a04bcce675
         name: 'ASP [{#NAME}]: MSUs from ASP'
         type: SNMP_AGENT
         key: itp.asp.pktsfrom[{#SNMPINDEX}]
@@ -1226,7 +1280,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: 66b5cfea9e854352bcb97220949605f5
+      - uuid: 8225a5c8e75f4c8784b025500736405d
         name: 'ASP [{#NAME}]: MSUs to ASP'
         type: SNMP_AGENT
         key: itp.asp.pktsto[{#SNMPINDEX}]
@@ -1236,7 +1290,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: 5813ee2ae19841b2b6dda7962c56edda
+      - uuid: a79499f760424ffc91a0cb791f113649
         name: 'ASP [{#NAME}]: MSUs from MTP3'
         type: SNMP_AGENT
         key: itp.asp.frommtp3[{#SNMPINDEX}]
@@ -1246,7 +1300,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: 757cd3292a12483cb903451d40a97c8f
+      - uuid: a7a43efa027741389bfd254a6e00a193
         name: 'ASP [{#NAME}]: MSUs to MTP3'
         type: SNMP_AGENT
         key: itp.asp.tomtp3[{#SNMPINDEX}]
@@ -1256,7 +1310,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: 0641fbb3044b4cd7ae18587ccfd741e2
+      - uuid: 3e555bebced44c54af8e93fd1074af69
         name: 'ASP [{#NAME}]: M3UA errors received'
         type: SNMP_AGENT
         key: itp.asp.errrx[{#SNMPINDEX}]
@@ -1266,7 +1320,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id003
-      - uuid: 13a6baadd99b451b87cca4f52d2435cd
+      - uuid: 170d0882ef19452c823f7b8065958e76
         name: 'ASP [{#NAME}]: M3UA errors sent'
         type: SNMP_AGENT
         key: itp.asp.errtx[{#SNMPINDEX}]
@@ -1276,7 +1330,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id003
-      - uuid: ad63c44231d44b78b9e60c62476c6b19
+      - uuid: 39a903f576e140bca1b2af7eae776c2d
         name: 'ASP [{#NAME}]: ASPDN messages received'
         type: SNMP_AGENT
         key: itp.asp.aspdn[{#SNMPINDEX}]
@@ -1286,7 +1340,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id003
-      - uuid: 112a2afd4af14cb3b1d2093c44fdb141
+      - uuid: 21cbbd17efa24f3ebe24850987aa226f
         name: 'ASP [{#NAME}]: DUNA messages sent'
         type: SNMP_AGENT
         key: itp.asp.duna[{#SNMPINDEX}]
@@ -1301,37 +1355,37 @@ zabbix_export:
       description: cItpXuaAspTable plus cItpXuaAspStatsTable, same index.
       preprocessing: *id004
       trigger_prototypes:
-      - uuid: e8dd4dd19a174f509543762d488e4080
+      - uuid: dd0490aa6deb44c2924409151c745634
         expression: last(/Cisco ITP SS7 by SNMP/itp.asp.cong[{#SNMPINDEX}])>{$ITP.ASP.CONG.MAX}
         name: 'ASP {#NAME}: Congested'
         priority: HIGH
-      - uuid: bf100384839f4d0a89c1ea51b73e1cce
+      - uuid: 737642e4b60343a0b18e23b0868490e7
         expression: last(/Cisco ITP SS7 by SNMP/itp.asp.blocked[{#SNMPINDEX}])=1
         name: 'ASP {#NAME}: Administratively blocked'
         priority: INFO
         manual_close: 'YES'
-      - uuid: daa24f74f205421e8eeab7ca3774539f
+      - uuid: 1280c6679a304019b163c76358bd8695
         expression: change(/Cisco ITP SS7 by SNMP/itp.asp.associd[{#SNMPINDEX}])<>0
         name: 'ASP {#NAME}: SCTP association re-established'
         priority: AVERAGE
         manual_close: 'YES'
-      - uuid: 1db9767fe08b4ac0abb9da1bd1820b64
+      - uuid: 2555124b39fb4b6d8d757f7099fff409
         expression: min(/Cisco ITP SS7 by SNMP/itp.asp.errrx[{#SNMPINDEX}],5m)>0 or min(/Cisco ITP SS7
           by SNMP/itp.asp.errtx[{#SNMPINDEX}],5m)>0
         name: 'ASP {#NAME}: M3UA errors occurring'
         priority: AVERAGE
         description: ERR messages usually mean a routing context or traffic mode mismatch.
-      - uuid: 9009ef525fb2417c9b0b75eb5439a5b3
+      - uuid: cebb6d8835024aa384557d49eb81fb64
         expression: min(/Cisco ITP SS7 by SNMP/itp.asp.aspdn[{#SNMPINDEX}],5m)>0
         name: 'ASP {#NAME}: Sent ASPDN'
         priority: AVERAGE
         manual_close: 'YES'
-      - uuid: 3b5a24cb9b7f4c2d9d07fbc6017f42a6
+      - uuid: a8df9968855f47398db67a562751b9e5
         expression: min(/Cisco ITP SS7 by SNMP/itp.asp.duna[{#SNMPINDEX}],5m)>0
         name: 'ASP {#NAME}: Destination unavailable signalled'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: 38c6839d961546658adcfc381e9faa73
+    - uuid: 8314645f946b43b88914f583d14cdc76
       name: Application Server discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#PROTOCOL}, .1.3.6.1.4.1.9.9.253.1.8.1.1.2]
@@ -1339,7 +1393,7 @@ zabbix_export:
       delay: 1h
       lifetime: 14d
       item_prototypes:
-      - uuid: 0a950eca355a481890e9ec4370244e67
+      - uuid: ce06043ce85245b19718821d22192ca8
         name: 'AS [{#NAME}]: State'
         type: SNMP_AGENT
         key: itp.as.state[{#SNMPINDEX}]
@@ -1350,7 +1404,7 @@ zabbix_export:
         trends: 365d
         valuemap:
           name: ITP XUA AS state
-      - uuid: a6096cdbde53478e92d5da5f52a3ab34
+      - uuid: 3d239e5a618d42eebec2ca3747daa232
         name: 'AS [{#NAME}]: Shutdown'
         type: SNMP_AGENT
         key: itp.as.shut[{#SNMPINDEX}]
@@ -1362,7 +1416,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP truth value
-      - uuid: 6e3f789ed93b4869bbc4de44cf3aca76
+      - uuid: b94138f711fd472a8bab6d8f82756f0a
         name: 'AS [{#NAME}]: Congestion level'
         type: SNMP_AGENT
         key: itp.as.cong[{#SNMPINDEX}]
@@ -1371,7 +1425,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.253.1.8.1.1.25.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: 1990b0644e594b4bbecf92ba96985367
+      - uuid: 30594e5bf17241d18813b83232f1a121
         name: 'AS [{#NAME}]: Traffic mode'
         type: SNMP_AGENT
         key: itp.as.trafmode[{#SNMPINDEX}]
@@ -1383,7 +1437,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP XUA traffic mode
-      - uuid: c0f4f387500442f19d08805c61196d2a
+      - uuid: fc61b9cab3fc47aeb327201cc8ef2b29
         name: 'AS [{#NAME}]: Routing context'
         type: SNMP_AGENT
         key: itp.as.rc[{#SNMPINDEX}]
@@ -1393,7 +1447,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id001
-      - uuid: b0be93f256754117bafd7abc218d7a1f
+      - uuid: cf21859d04ac46918dc2a37a657425cb
         name: 'AS [{#NAME}]: Routing key DPC'
         type: SNMP_AGENT
         key: itp.as.rkdpc[{#SNMPINDEX}]
@@ -1403,7 +1457,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id001
-      - uuid: 627c03517e35453c92b4e611106b3a8e
+      - uuid: a83d3f37569b4f95beabcdf9f07c6e93
         name: 'AS [{#NAME}]: Protocol'
         type: SNMP_AGENT
         key: itp.as.proto[{#SNMPINDEX}]
@@ -1415,7 +1469,7 @@ zabbix_export:
         preprocessing: *id001
         valuemap:
           name: ITP XUA protocol
-      - uuid: edf45594eca04fa184d6ee1e28d4110a
+      - uuid: bbcd32f375974c009ceacf9b6c3a580d
         name: 'AS [{#NAME}]: MSUs from MTP3'
         type: SNMP_AGENT
         key: itp.as.frommtp3[{#SNMPINDEX}]
@@ -1425,7 +1479,7 @@ zabbix_export:
         trends: 365d
         units: '!MSU/s'
         preprocessing: *id002
-      - uuid: 39fcbbedb4404914989a2eb409ff2754
+      - uuid: 778adbe7c32e40a8a363c666b831a55e
         name: 'AS [{#NAME}]: MSUs to ASPs'
         type: SNMP_AGENT
         key: itp.as.toasps[{#SNMPINDEX}]
@@ -1438,14 +1492,14 @@ zabbix_export:
       description: cItpXuaAsTable, one row per configured AS.
       preprocessing: *id004
       trigger_prototypes:
-      - uuid: c0484c39db104e8f8f4c89bcfe6d3382
+      - uuid: cfe5f08305d64d62b4710e818824662f
         expression: last(/Cisco ITP SS7 by SNMP/itp.as.state[{#SNMPINDEX}])=1 and last(/Cisco ITP SS7
           by SNMP/itp.as.shut[{#SNMPINDEX}])=2
         name: 'AS {#NAME}: Down'
         priority: DISASTER
         description: Every ASP serving this Application Server is down. Traffic for its routing context
           cannot be delivered.
-      - uuid: 6abbaaf5599c4dfea691c74d45dcb5fd
+      - uuid: 3b3144ef887149ff975a3dd6c775d1eb
         expression: last(/Cisco ITP SS7 by SNMP/itp.as.state[{#SNMPINDEX}])=2 and last(/Cisco ITP SS7
           by SNMP/itp.as.shut[{#SNMPINDEX}])=2
         name: 'AS {#NAME}: Inactive'
@@ -1454,16 +1508,16 @@ zabbix_export:
         - name: 'AS {#NAME}: Down'
           expression: last(/Cisco ITP SS7 by SNMP/itp.as.state[{#SNMPINDEX}])=1 and last(/Cisco ITP SS7
             by SNMP/itp.as.shut[{#SNMPINDEX}])=2
-      - uuid: 5541460d093e41a99b6249769d3bb428
+      - uuid: 28bade14a386463eb285e897da50cea4
         expression: last(/Cisco ITP SS7 by SNMP/itp.as.state[{#SNMPINDEX}])=4
         name: 'AS {#NAME}: Pending'
         priority: AVERAGE
         description: Buffering while waiting for an ASP to go active. Normal briefly during failover.
-      - uuid: e3a0e21e235d47849816a7afa7bb4712
+      - uuid: 26156171f7ee4e7abc6b5bed6da2dbb2
         expression: last(/Cisco ITP SS7 by SNMP/itp.as.cong[{#SNMPINDEX}])>0
         name: 'AS {#NAME}: Congested'
         priority: HIGH
-    - uuid: 79dac2f5237a4f7bbad1797491345e82
+    - uuid: dc1d2e0ffd05492bb5b0bec72437ad36
       name: ASP-AS binding discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#STATE}, .1.3.6.1.4.1.9.9.253.1.9.1.1.2]
@@ -1471,7 +1525,7 @@ zabbix_export:
       delay: 1h
       lifetime: 14d
       item_prototypes:
-      - uuid: 53e37f4dbe814492bfb0f3894b9bb9d9
+      - uuid: 1fc6f1c03a51414997211bb49dcef2a4
         name: 'Binding [{#NAME}]: ASP state'
         type: SNMP_AGENT
         key: itp.aspas.state[{#SNMPINDEX}]
@@ -1483,7 +1537,7 @@ zabbix_export:
         description: cItpXuaAspAsState -- where per-ASP state actually lives on this image.
         valuemap:
           name: ITP XUA ASP state
-      - uuid: 518e02444f634a169546c5e7aaa1eb77
+      - uuid: 5ed6bb0d05504bf3a1489fb6887e52a5
         name: 'Binding [{#NAME}]: Active since'
         type: SNMP_AGENT
         key: itp.aspas.activets[{#SNMPINDEX}]
@@ -1493,7 +1547,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         units: uptime
-      - uuid: a924fdbfe32a45ba8185252ede184c59
+      - uuid: 523b4bb6f4be40bcafd3ead07b204380
         name: 'Binding [{#NAME}]: Weight'
         type: SNMP_AGENT
         key: itp.aspas.weight[{#SNMPINDEX}]
@@ -1506,12 +1560,12 @@ zabbix_export:
       description: cItpXuaAspAsTable. {#NAME} renders as "ASP / AS".
       preprocessing: *id004
       trigger_prototypes:
-      - uuid: db443200072545d88c0c7cfdac529573
+      - uuid: 35767da7af864ca79bfd70e1aa90d0f7
         expression: last(/Cisco ITP SS7 by SNMP/itp.aspas.state[{#SNMPINDEX}])=1
         name: 'Binding {#NAME}: ASP down'
         priority: HIGH
         manual_close: 'YES'
-      - uuid: 5b67c63556c84f70b169dfce1bb8bb37
+      - uuid: 6617f244b0724557ae14d9aab2f8fa28
         expression: last(/Cisco ITP SS7 by SNMP/itp.aspas.state[{#SNMPINDEX}])=2
         name: 'Binding {#NAME}: ASP inactive'
         priority: AVERAGE
@@ -1519,12 +1573,12 @@ zabbix_export:
         dependencies:
         - name: 'Binding {#NAME}: ASP down'
           expression: last(/Cisco ITP SS7 by SNMP/itp.aspas.state[{#SNMPINDEX}])=1
-      - uuid: 24f5b7568f4c4e41b9f72c80a9edd354
+      - uuid: f0668477ce2040628f55b83fe36b4a00
         expression: change(/Cisco ITP SS7 by SNMP/itp.aspas.activets[{#SNMPINDEX}])<0
         name: 'Binding {#NAME}: ASP restarted'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: bc97c39d216748ee81f9523c2a5dc8b2
+    - uuid: 091fff87623b41d8b8c059b69ee6b7bf
       name: MTP3 event class discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#LOGGED}, .1.3.6.1.4.1.9.9.332.1.1.1.1.2]
@@ -1532,7 +1586,7 @@ zabbix_export:
       delay: 6h
       lifetime: 30d
       item_prototypes:
-      - uuid: 0f8bc70a5f004d5e8aaae6a7c927a6b9
+      - uuid: 45dea115b0d74c44bb3937ad04324d21
         name: 'Event log [type {#EVENTTYPE}]: Events logged'
         type: SNMP_AGENT
         key: itp.gsp2.events.logged[{#SNMPINDEX}]
@@ -1541,7 +1595,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.332.1.1.1.1.2.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: 4a0a344d984942c0b7f0f73191781131
+      - uuid: 6c1f6956635b4311976aa5caea23c195
         name: 'Event log [type {#EVENTTYPE}]: Events dropped'
         type: SNMP_AGENT
         key: itp.gsp2.events.dropped[{#SNMPINDEX}]
@@ -1550,7 +1604,7 @@ zabbix_export:
         snmp_oid: .1.3.6.1.4.1.9.9.332.1.1.1.1.3.{#SNMPINDEX}
         value_type: UNSIGNED
         trends: 365d
-      - uuid: e4aa1e22271a429f830538dcca9d0c73
+      - uuid: 83a8837d617c4405a072157b602338fe
         name: 'Event log [type {#EVENTTYPE}]: Buffer size'
         type: SNMP_AGENT
         key: itp.gsp2.events.max[{#SNMPINDEX}]
@@ -1568,7 +1622,7 @@ zabbix_export:
         - "var rows = JSON.parse(value);\nrows.forEach(function (row) {\n    var p = String(row['{#SNMPINDEX}']).split('.');\n\
           \    row['{#EVENTTYPE}'] = p[p.length - 1];\n});\nreturn JSON.stringify(rows);"
       trigger_prototypes:
-      - uuid: 3e4fe2d70f6b4266bc1522ce9e44a11f
+      - uuid: c42b99d65b7142ef84537f1581627de8
         expression: change(/Cisco ITP SS7 by SNMP/itp.gsp2.events.logged[{#SNMPINDEX}])>0
         name: 'Event log type {#EVENTTYPE}: New events logged'
         priority: WARNING
@@ -1576,12 +1630,12 @@ zabbix_export:
         description: Events were recorded since the last poll. On a SIGTRAN STP these are usually destination
           accessible and inaccessible transitions. Read the text with "show cs7 mtp3 event-log" or by
           walking .1.3.6.1.4.1.9.9.332.1.1.4.1.2.
-      - uuid: 691f17d3f8d4446da0792902880bd65e
+      - uuid: 989959842b2849c68c832c07b4ad15db
         expression: change(/Cisco ITP SS7 by SNMP/itp.gsp2.events.dropped[{#SNMPINDEX}])>0
         name: 'Event log type {#EVENTTYPE}: Dropping events'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: 83d0a146abf24f5c99706c10b25072ef
+    - uuid: e37689877be24d9eb3be79d5c778fb36
       name: MTP3 error counter discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#ERROR}, .1.3.6.1.4.1.9.9.332.1.4.1.1.2]
@@ -1589,7 +1643,7 @@ zabbix_export:
       delay: 6h
       lifetime: 30d
       item_prototypes:
-      - uuid: 2f5d255a583e4e1ca6cd1170655c6459
+      - uuid: a49772eeb7864f38b0a5d3fad76adfcf
         name: MTP3 error [{#ERROR}]
         type: SNMP_AGENT
         key: itp.gsp2.mtp3err[{#SNMPINDEX}]
@@ -1603,12 +1657,12 @@ zabbix_export:
       description: cgsp2Mtp3ErrorsTable. 42 named MTP3 error classes; {#ERROR} is the description string,
         so items are self-labelling.
       trigger_prototypes:
-      - uuid: a5f006e910ef435fadd39edab1552387
+      - uuid: 757e4bf3055f403589753a8465076990
         expression: min(/Cisco ITP SS7 by SNMP/itp.gsp2.mtp3err[{#SNMPINDEX}],10m)>0
         name: 'MTP3 error: {#ERROR}'
         priority: AVERAGE
         manual_close: 'YES'
-    - uuid: fb413a4b66054c6a80dedaa25248af56
+    - uuid: 2e5f92982c7942bab7483f86f1eba42e
       name: SCCP subsystem discovery
       type: SNMP_AGENT
       snmp_oid: discovery[{#PROHIBITS}, .1.3.6.1.4.1.9.9.335.1.13.1.1.2]
@@ -1616,7 +1670,7 @@ zabbix_export:
       delay: 1h
       lifetime: 30d
       item_prototypes:
-      - uuid: 934c3cddc42247dd8692a645e3facf6e
+      - uuid: 70a84e9c23b443ed81d483c70ffc10f2
         name: 'SSN {#SNMPINDEX}: Subsystem prohibited events'
         type: SNMP_AGENT
         key: itp.sccp.ssn.prohib[{#SNMPINDEX}]
@@ -1626,7 +1680,7 @@ zabbix_export:
         value_type: UNSIGNED
         trends: 365d
         preprocessing: *id003
-      - uuid: 53d370fedae84858bf5ca3d50b985290
+      - uuid: 8619adcdb9bd4bcc92325b74a7282c84
         name: 'SSN {#SNMPINDEX}: Subsystem allowed events'
         type: SNMP_AGENT
         key: itp.sccp.ssn.allow[{#SNMPINDEX}]
@@ -1639,21 +1693,21 @@ zabbix_export:
       description: cgsccpSSNTable. Empty until SCCP subsystems are configured. NOT verified against a
         populated table.
       trigger_prototypes:
-      - uuid: b971f5c6e3ec4588b82ef90480b1058e
+      - uuid: bdb6594c8a9144289eaf9b4dea93e730
         expression: min(/Cisco ITP SS7 by SNMP/itp.sccp.ssn.prohib[{#SNMPINDEX}],10m)>0
         name: 'SSN {#SNMPINDEX}: Subsystem prohibited'
         priority: HIGH
         manual_close: 'YES'
         description: An SCCP subsystem went out of service.
     valuemaps:
-    - uuid: dcc268ba94e944feb9846fe706cbb025
+    - uuid: 9c39f289a8bd41b092e725e2baced796
       name: ITP truth value
       mappings:
       - value: '1'
         newvalue: 'true'
       - value: '2'
         newvalue: 'false'
-    - uuid: 38f6efeb467645e692faf8ba6586d66f
+    - uuid: 873c25c0087249bfbbd2c4eb1107da75
       name: ITP SS7 variant
       mappings:
       - value: '0'
@@ -1668,7 +1722,7 @@ zabbix_export:
         newvalue: ntt
       - value: '5'
         newvalue: ttc
-    - uuid: 4e8041ea673e471e884714fe3feeb195
+    - uuid: 286f8375995a49f5a6b772ffccecd4cd
       name: ITP network indicator
       mappings:
       - value: '0'
@@ -1679,7 +1733,7 @@ zabbix_export:
         newvalue: national
       - value: '3'
         newvalue: reserved
-    - uuid: b563cf2a2e5d47089d4199b046026bc8
+    - uuid: 70f32b3c878a4dddb75105aa4e080a6f
       name: ITP link utilization state
       mappings:
       - value: '0'
@@ -1688,7 +1742,7 @@ zabbix_export:
         newvalue: under threshold
       - value: '2'
         newvalue: OVER THRESHOLD
-    - uuid: 0d47dc95bbd4443484f94d1d006389a6
+    - uuid: 77dab2bb5123410d9d3dbc0c37edd1dc
       name: ITP link test result
       mappings:
       - value: '0'
@@ -1709,7 +1763,7 @@ zabbix_export:
         newvalue: non-adjacent
       - value: '8'
         newvalue: failed
-    - uuid: 8c5de9baa63148b49c6278a6925daa04
+    - uuid: a51665f7e65141dcac995c328c389e9c
       name: ITP XUA protocol
       mappings:
       - value: '1'
@@ -1718,7 +1772,7 @@ zabbix_export:
         newvalue: sua
       - value: '3'
         newvalue: sgmp
-    - uuid: 16aa94da796f4502964202a5cbe26ffc
+    - uuid: 63ef6174b12c412299657849f5eb108c
       name: ITP XUA AS state
       mappings:
       - value: '1'
@@ -1731,7 +1785,7 @@ zabbix_export:
         newvalue: pending
       - value: '5'
         newvalue: undefined
-    - uuid: f59c06e754504514934c6b391f510179
+    - uuid: 9937b6c894764b43977ce36501ca9e8a
       name: ITP XUA ASP state
       mappings:
       - value: '1'
@@ -1742,7 +1796,7 @@ zabbix_export:
         newvalue: active
       - value: '4'
         newvalue: undefined
-    - uuid: a753ccc5d43d435dae5a3abbd98182cd
+    - uuid: 17bb8f3db07245769d56d20ab82c7360
       name: ITP XUA traffic mode
       mappings:
       - value: '1'
@@ -1755,14 +1809,14 @@ zabbix_export:
         newvalue: broadcast
       - value: '5'
         newvalue: undefined
-    - uuid: bf56df8651074ddd8e83d85cc4627f59
+    - uuid: 64ae461ddc454e73bc0abd13286d63ad
       name: ITP MTP3 offload mode
       mappings:
       - value: '1'
         newvalue: not offloaded
       - value: '2'
         newvalue: offloaded
-    - uuid: 27caf9d8fe704602acccba7ddac356b7
+    - uuid: e846bad15fc24d24ba83dde010cbf070
       name: ITP redundancy mode
       mappings:
       - value: '1'
