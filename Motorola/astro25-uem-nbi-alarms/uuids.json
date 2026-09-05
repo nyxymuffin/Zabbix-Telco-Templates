@@ -1,0 +1,14 @@
+{
+ "group:Templates/Astro25": "8702429c85344e2393a3936c92361a70",
+ "item:astro.nbi.alarm": "605c58eac91044cbb944ea3584403c65",
+ "item:astro.nbi.feed": "41f2b71ab82043408908f4fd8bec6354",
+ "item:astro.nbi.promoted": "0f2fb950494c40db9b7e218e8b39bf13",
+ "item:snmptrap.fallback": "c63176e673e54cb5be9919168cfaf51e",
+ "template:Astro25 UEM NBI Alarms": "aeb485b7ce3640fd9a81d7922a8a7b00",
+ "trigger:Astro25 NBI CommFailure": "e0baf1ba03d340748749151bcb55a17d",
+ "trigger:Astro25 NBI Critical": "979cc264a4364600bb08af6d9c2c8711",
+ "trigger:Astro25 NBI Major": "2b125e00211c420d81c71cecde7d8436",
+ "trigger:Astro25 NBI Minor": "195fea0ef2e542388cfb0bcddffd168e",
+ "trigger:Astro25 NBI Warning": "785375f196e24c4da6b2dcea7f55bc01",
+ "trigger:Astro25 NBI promoted event": "d31add77060c48b7b26a15ce91e75d98"
+}

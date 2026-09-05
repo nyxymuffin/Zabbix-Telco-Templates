@@ -1,0 +1,516 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+  - uuid: 8702429c85344e2393a3936c92361a70
+    name: Templates/Astro25
+  templates:
+  - uuid: aeb485b7ce3640fd9a81d7922a8a7b00
+    template: Astro25 UEM NBI Alarms
+    name: Astro25 UEM NBI Alarms
+    description: |
+      Parses SNMPv3 traps forwarded by the Motorola Astro25 UEM NorthBound Interface
+      (USM user MotoNorth). Link to the host whose SNMP interface IP is the UEM trap
+      source address. Varbinds arrive under .1.3.6.1.4.1.161.3.10.105.x (NBI Developers
+      Guide MN005131A01-A, Table 5): .4 nbiEventId (UEM Identifier), .5 nbiEventType,
+      .6 nbiEntityId (failure object), .7 nbiEntityName, .8 managed resource FQDN,
+      .9 nbiSeverity, .13 nbiText.
+
+      Streams:
+        astro.nbi.alarm     alarm categories only (nbiEventType 2 Communication, 4 Equipment,
+                           11 QoS, 13 Security) minus the SUPPRESS macros. One problem per
+                           alarm instance keyed on nbiEntityId; the UEM Clear (severity 6)
+                           for the same entity closes it via trigger tag correlation.
+        astro.nbi.promoted  informational events (256) promoted by {$ASTRO.NBI.PROMOTE.EVENTID}.
+                           The UEM never clears these, so they close after
+                           {$ASTRO.NBI.PROMOTED.TTL} of silence.
+        astro.nbi.feed      every trap decoded, history only. Read this to find the eventId /
+                           device strings for the macros.
+
+      ONE MANUAL STEP after import (Data collection -> Event correlation, cannot ship in
+      a template): rule "Astro25 NBI - drop repeated alarm", condition "Event tag pair:
+      old nbi.entity = new nbi.entity", operation "Close new event". A re-reported alarm
+      is then closed silently (no action fires) and the original problem keeps its
+      start time.
+
+      {$ASTRO.NBI.SEVERITY.OVERRIDE} re-grades alarms by message text (default: Failsoft and
+      Site Trunking -> Disaster, Wide Trunking -> Clear); nbi.severity keeps the UEM's value.
+
+      Problem names are "device|entityName|text" (pipe-delimited for alert consumers).
+      UEM subnet/group roll-up alarms ("At least one node in this subnet/group is in
+      failed state") are always dropped in preprocessing; they duplicate node alarms.
+
+      Tags on every problem for action conditions: nbi.site, nbi.device, nbi.entity,
+      nbi.eventid, nbi.category, nbi.severity. nbi.site is the site the alarm is ABOUT:
+      a core alarm "ZC Trunked Site Link 50.1" is tagged site50 like alarms from site 50
+      itself; friendly-named resources need {$ASTRO.NBI.SITE.ALIASES}; unresolved = "unknown".
+    groups:
+    - name: Templates/Astro25
+    items:
+    - uuid: c63176e673e54cb5be9919168cfaf51e
+      name: NBI trap feed (raw)
+      type: SNMP_TRAP
+      key: snmptrap.fallback
+      delay: '0'
+      history: 3d
+      value_type: LOG
+      description: Raw catch-all for every trap the UEM forwards northbound. The dependent stream items are derived from it.
+      tags:
+      - tag: component
+        value: nbi
+    - uuid: 605c58eac91044cbb944ea3584403c65
+      name: NBI alarm stream
+      type: DEPENDENT
+      key: astro.nbi.alarm
+      delay: '0'
+      history: 90d
+      trends: '0'
+      value_type: TEXT
+      description: 'One value per alarm-category trap: sev|sevName|category|entity|eventId|device|entityName|text. The five severity triggers read this item.'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - |
+          // Shared site resolution, prepended to alarm-stream.js and promoted-stream.js by build.py.
+          //
+          // Resolves the site an alarm is ABOUT (not merely the device that reported it), so that a
+          // core device alarm such as "ZC Trunked Site Link 50.1" or "RNG Site Link 50" is tagged
+          // site50 like the alarms from site 50 itself. Order of precedence:
+          //   1. {$ASTRO.NBI.SITE.ALIASES}  "Managed Resource name=site" pairs, ';' separated, for
+          //      UEM friendly names that carry no site in any field (e.g. "Purdue Mtn=site50").
+          //   2. "site<N>" or "Site Link <N>[.x]" found in device FQDN, entity name, entity id or
+          //      source device                                              -> site<N>
+          //   3. second label of the first FQDN found anywhere in the device name
+          //      (z001edge01.zone1 -> zone1, "Licensing Service at ucs01.ucs" -> ucs)
+          //   4. trailing "at <name>" in a UEM friendly name
+          //      ("Motorola Call Processing Subsystem 1 at zone1" -> zone1)
+          //   5. "unknown"
+          var SITE_ALIASES = '{$ASTRO.NBI.SITE.ALIASES}';
+
+          function resolveSite(device, entityName, entityId, sourceDevice) {
+              var pairs = SITE_ALIASES.split(';');
+              for (var i = 0; i < pairs.length; i++) {
+                  var eq = pairs[i].indexOf('=');
+                  if (eq > 0 && pairs[i].substring(0, eq).trim() === device) return pairs[i].substring(eq + 1).trim();
+              }
+              var haystack = [device, entityName, entityId, sourceDevice].join(' ');
+              var m = /\bsite\s*(?:link\s*)?(\d+)/i.exec(haystack);
+              if (m) return 'site' + m[1];
+              m = /(?:^|\s)[A-Za-z0-9-]+\.([A-Za-z][A-Za-z0-9-]*)(?:\.[A-Za-z0-9-]+)*(?=\s|$)/.exec(device);
+              if (m) return m[1];
+              m = /\bat\s+([A-Za-z][A-Za-z0-9-]*)\s*$/i.exec(device);
+              if (m) return m[1];
+              return 'unknown';
+          }
+
+          // Astro25 UEM NBI -> alarm stream.
+          // Input: one raw snmptrap.fallback entry (one NBI trap). Output one line:
+          //   sev|sevName|category|entity|eventId|device|entityName|text|site
+          // Passes UEM *alarm* categories only (NBI Developers Guide MN005131A01-A Table 20:
+          // 2 Communication, 4 Equipment, 11 Quality-of-Service, 13 Security Violation),
+          // minus anything matched by the suppress macros. Everything else is discarded here.
+          //
+          // Template macros are substituted into this script verbatim by the server before it runs.
+          // They are used inside regex literals, anchored, so an empty macro matches nothing.
+          // Regex metacharacters are allowed; a forward slash is not.
+          var ALARM_CATEGORY = { 2: 'communication', 4: 'equipment', 11: 'qos', 13: 'security' };
+          var SEVERITY_NAME  = { 1: 'commfailure', 2: 'critical', 3: 'major', 4: 'minor', 5: 'warning', 6: 'clear', 7: 'info' };
+          // Severity override by message text: "<regex>=<sev>;<regex>=<sev>", regex is a full match,
+          // case-insensitive, evaluated in order, first hit wins. Lets a site-level state the UEM
+          // reports at Major/Warning/Info land on the Disaster trigger (=1) or act as a Clear (=6).
+          // Never applied to a UEM Clear (severity 6): its text quotes the previous alarm message.
+          // Backslashes are not available inside this macro; use . or [.] instead.
+          var SEVERITY_OVERRIDE = '{$ASTRO.NBI.SEVERITY.OVERRIDE}';
+          var SUPPRESS_DEVICE  = /^(?:{$ASTRO.NBI.SUPPRESS.DEVICE})$/;
+          var SUPPRESS_EVENTID = /^(?:{$ASTRO.NBI.SUPPRESS.EVENTID})$/;
+          // UEM subnet / group roll-up alarms ("At least one node in this subnet|group is in failed
+          // state") always duplicate a node alarm that is already a problem. Not documented in the UEM
+          // event catalog, so matched on text. Always dropped (Nyx, 2026-09-04).
+          var JUNK_TEXT = /^At least one node in this (subnet|group) is in failed state/i;
+
+          function varbind(n) {
+              var re = new RegExp('161\\.3\\.10\\.105\\.' + n + '\\.0\\s+type=\\d+\\s+value=(?:STRING:\\s*"(.*)"|INTEGER:\\s*(\\d+)|Gauge32:\\s*(\\d+))\\s*$', 'm');
+              var m = re.exec(value);
+              if (!m) return null;
+              if (m[1] !== undefined) return m[1];
+              return m[2] !== undefined ? m[2] : m[3];
+          }
+          function field(s) { return (s === null ? '' : s).replace(/[|\r\n]+/g, ' ').trim(); }
+          function overrideSeverity(text, severity) {
+              if (severity === 6) return 6;
+              var rules = SEVERITY_OVERRIDE.split(';');
+              for (var i = 0; i < rules.length; i++) {
+                  var eq = rules[i].lastIndexOf('=');
+                  if (eq <= 0) continue;
+                  var target = parseInt(rules[i].substring(eq + 1), 10);
+                  if (!(target >= 1 && target <= 6)) continue;
+                  if (new RegExp('^(?:' + rules[i].substring(0, eq).trim() + ')$', 'i').test(text)) return target;
+              }
+              return severity;
+          }
+
+          var category    = parseInt(varbind(5), 10);
+          var uemSeverity = parseInt(varbind(9), 10);
+          if (!(category in ALARM_CATEGORY)) throw 'not an alarm category (' + category + ')';
+          if (!(uemSeverity in SEVERITY_NAME)) throw 'severity ' + uemSeverity + ' is not an alarm severity';
+          var entity     = field(varbind(6));
+          var eventId    = field(varbind(4));
+          var device     = field(varbind(8));
+          var entityName = field(varbind(7));
+          var text       = field(varbind(13));
+          if (entity === '') throw 'empty nbiEntityId';
+          if (device !== '' && SUPPRESS_DEVICE.test(device)) throw 'device suppressed by {$ASTRO.NBI.SUPPRESS.DEVICE}';
+          if (eventId !== '' && SUPPRESS_EVENTID.test(eventId)) throw 'event id suppressed by {$ASTRO.NBI.SUPPRESS.EVENTID}';
+          if (JUNK_TEXT.test(text)) throw 'subnet/group roll-up alarm, always suppressed';
+          // Field 1 drives the trigger (effective severity); field 2 keeps the UEM's own severity
+          // name so the nbi.severity tag stays truthful. Info (7) only survives via an override.
+          var severity = overrideSeverity(text, uemSeverity);
+          if (severity === 7) throw 'severity 7 (Info) is not an alarm severity';
+
+          return [
+              severity,
+              SEVERITY_NAME[uemSeverity],
+              ALARM_CATEGORY[category],
+              entity,
+              eventId,
+              device,
+              entityName,
+              text,
+              resolveSite(device, entityName, entity, field(varbind(10)))
+          ].join('|');
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: snmptrap.fallback
+      tags:
+      - tag: component
+        value: nbi
+    - uuid: 0f2fb950494c40db9b7e218e8b39bf13
+      name: NBI promoted event stream
+      type: DEPENDENT
+      key: astro.nbi.promoted
+      delay: '0'
+      history: 90d
+      trends: '0'
+      value_type: TEXT
+      description: Informational events promoted to alarms by {$ASTRO.NBI.PROMOTE.EVENTID}. Same layout as the alarm stream with category "promoted".
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - |
+          // Shared site resolution, prepended to alarm-stream.js and promoted-stream.js by build.py.
+          //
+          // Resolves the site an alarm is ABOUT (not merely the device that reported it), so that a
+          // core device alarm such as "ZC Trunked Site Link 50.1" or "RNG Site Link 50" is tagged
+          // site50 like the alarms from site 50 itself. Order of precedence:
+          //   1. {$ASTRO.NBI.SITE.ALIASES}  "Managed Resource name=site" pairs, ';' separated, for
+          //      UEM friendly names that carry no site in any field (e.g. "Purdue Mtn=site50").
+          //   2. "site<N>" or "Site Link <N>[.x]" found in device FQDN, entity name, entity id or
+          //      source device                                              -> site<N>
+          //   3. second label of the first FQDN found anywhere in the device name
+          //      (z001edge01.zone1 -> zone1, "Licensing Service at ucs01.ucs" -> ucs)
+          //   4. trailing "at <name>" in a UEM friendly name
+          //      ("Motorola Call Processing Subsystem 1 at zone1" -> zone1)
+          //   5. "unknown"
+          var SITE_ALIASES = '{$ASTRO.NBI.SITE.ALIASES}';
+
+          function resolveSite(device, entityName, entityId, sourceDevice) {
+              var pairs = SITE_ALIASES.split(';');
+              for (var i = 0; i < pairs.length; i++) {
+                  var eq = pairs[i].indexOf('=');
+                  if (eq > 0 && pairs[i].substring(0, eq).trim() === device) return pairs[i].substring(eq + 1).trim();
+              }
+              var haystack = [device, entityName, entityId, sourceDevice].join(' ');
+              var m = /\bsite\s*(?:link\s*)?(\d+)/i.exec(haystack);
+              if (m) return 'site' + m[1];
+              m = /(?:^|\s)[A-Za-z0-9-]+\.([A-Za-z][A-Za-z0-9-]*)(?:\.[A-Za-z0-9-]+)*(?=\s|$)/.exec(device);
+              if (m) return m[1];
+              m = /\bat\s+([A-Za-z][A-Za-z0-9-]*)\s*$/i.exec(device);
+              if (m) return m[1];
+              return 'unknown';
+          }
+
+          // Astro25 UEM NBI -> promoted stream.
+          // Informational events (nbiEventType 256) that the operator has decided are real alarms,
+          // selected by nbiEventId against the {$ASTRO.NBI.PROMOTE.EVENTID} regex. The UEM never
+          // sends a Clear for these ("Transient" events), so their trigger closes on a quiet timer
+          // instead of tag correlation. Same output layout as the alarm stream:
+          //   sev|sevName|category|entity|eventId|device|entityName|text|site
+          var SEVERITY_NAME  = { 1: 'commfailure', 2: 'critical', 3: 'major', 4: 'minor', 5: 'warning' };
+          var PROMOTE_EVENTID  = /^(?:{$ASTRO.NBI.PROMOTE.EVENTID})$/;
+          var SUPPRESS_DEVICE  = /^(?:{$ASTRO.NBI.SUPPRESS.DEVICE})$/;
+          var SUPPRESS_EVENTID = /^(?:{$ASTRO.NBI.SUPPRESS.EVENTID})$/;
+          // Same always-dropped roll-up alarms as in alarm-stream.js.
+          var JUNK_TEXT = /^At least one node in this (subnet|group) is in failed state/i;
+
+          function varbind(n) {
+              var re = new RegExp('161\\.3\\.10\\.105\\.' + n + '\\.0\\s+type=\\d+\\s+value=(?:STRING:\\s*"(.*)"|INTEGER:\\s*(\\d+)|Gauge32:\\s*(\\d+))\\s*$', 'm');
+              var m = re.exec(value);
+              if (!m) return null;
+              if (m[1] !== undefined) return m[1];
+              return m[2] !== undefined ? m[2] : m[3];
+          }
+          function field(s) { return (s === null ? '' : s).replace(/[|\r\n]+/g, ' ').trim(); }
+
+          var category = parseInt(varbind(5), 10);
+          var severity = parseInt(varbind(9), 10);
+          if (category !== 256) throw 'not an informational event (' + category + ')';
+          if (!(severity in SEVERITY_NAME)) throw 'severity ' + severity + ' is not a problem severity';
+          var entity     = field(varbind(6));
+          var eventId    = field(varbind(4));
+          var device     = field(varbind(8));
+          var entityName = field(varbind(7));
+          var text       = field(varbind(13));
+          if (entity === '') throw 'empty nbiEntityId';
+          if (eventId === '' || !PROMOTE_EVENTID.test(eventId)) throw 'not promoted by {$ASTRO.NBI.PROMOTE.EVENTID}';
+          if (device !== '' && SUPPRESS_DEVICE.test(device)) throw 'device suppressed by {$ASTRO.NBI.SUPPRESS.DEVICE}';
+          if (SUPPRESS_EVENTID.test(eventId)) throw 'event id suppressed by {$ASTRO.NBI.SUPPRESS.EVENTID}';
+          if (JUNK_TEXT.test(text)) throw 'subnet/group roll-up alarm, always suppressed';
+
+          return [
+              severity,
+              SEVERITY_NAME[severity],
+              'promoted',
+              entity,
+              eventId,
+              device,
+              entityName,
+              text,
+              resolveSite(device, entityName, entity, field(varbind(10)))
+          ].join('|');
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: snmptrap.fallback
+      tags:
+      - tag: component
+        value: nbi
+    - uuid: 41f2b71ab82043408908f4fd8bec6354
+      name: NBI decoded feed (all traps, history only)
+      type: DEPENDENT
+      key: astro.nbi.feed
+      delay: '0'
+      history: 7d
+      trends: '0'
+      value_type: TEXT
+      description: 'Every NBI trap decoded: category|sev|device|entity|eventId|text. Never triggers.'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - |
+          // Astro25 UEM NBI -> decoded feed. Every NBI trap, alarm or not, as one readable line.
+          // History only, never triggers. Use it to find the eventId / device strings for the
+          // promote and suppress macros.
+          //   category|sev|device|entity|eventId|text
+          var CATEGORY_NAME = { 1: 'avc', 2: 'communication', 4: 'equipment', 6: 'object-created', 7: 'object-deleted',
+                                11: 'qos', 13: 'security', 255: 'nbi-management', 256: 'informational', 257: 'management' };
+
+          function varbind(n) {
+              var re = new RegExp('161\\.3\\.10\\.105\\.' + n + '\\.0\\s+type=\\d+\\s+value=(?:STRING:\\s*"(.*)"|INTEGER:\\s*(\\d+)|Gauge32:\\s*(\\d+))\\s*$', 'm');
+              var m = re.exec(value);
+              if (!m) return null;
+              if (m[1] !== undefined) return m[1];
+              return m[2] !== undefined ? m[2] : m[3];
+          }
+          function field(s) { return (s === null ? '' : s).replace(/[|\r\n]+/g, ' ').trim(); }
+
+          var category = parseInt(varbind(5), 10);
+          if (isNaN(category)) throw 'no nbiEventType varbind, not an NBI trap';
+
+          return [
+              CATEGORY_NAME[category] || ('category-' + category),
+              field(varbind(9)),
+              field(varbind(8)),
+              field(varbind(6)),
+              field(varbind(4)),
+              field(varbind(13))
+          ].join('|');
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: snmptrap.fallback
+      tags:
+      - tag: component
+        value: nbi
+    macros:
+    - macro: '{$ASTRO.NBI.PROMOTE.EVENTID}'
+      value: (Transient\.)?.*common_application_fault\.199
+      description: Regex (full match) on nbiEventId. Informational events (nbiEventType 256) whose event id matches are treated as alarms on the "promoted" trigger. Default promotes "Unable to get Zone Information" (Transient.<app>_common_application_fault.199). Alternatives with |. No forward slashes.
+    - macro: '{$ASTRO.NBI.SUPPRESS.DEVICE}'
+      value: ''
+      description: 'Regex (full match) on the managed resource FQDN. Alarms from matching devices are dropped from the alarm and promoted streams (still visible in the decoded feed). Empty = suppress nothing. Example: z001dmzfw01\.zone1|.*\.site99\.zone1'
+    - macro: '{$ASTRO.NBI.SUPPRESS.EVENTID}'
+      value: ''
+      description: 'Regex (full match) on nbiEventId. Matching alarms are dropped from the alarm and promoted streams. Empty = suppress nothing. Example: port\.5[23]'
+    - macro: '{$ASTRO.NBI.SEVERITY.OVERRIDE}'
+      value: .*FAILSOFT.*=1;.*SITE TRUNKING.*=1;.*WIDE TRUNKING.*=6
+      description: 'Severity override by alarm message text: "<regex>=<sev>;<regex>=<sev>", full match, case-insensitive, first hit wins. 1 = Disaster trigger, 6 = treat as a Clear for the entity. Never applied to UEM Clears. Default per Nyx 2026-09-05: Failsoft and Site Trunking are Disaster whatever the UEM says, Wide Trunking closes the site problem. No backslashes; use . or [.].'
+    - macro: '{$ASTRO.NBI.SITE.ALIASES}'
+      value: ''
+      description: 'Site for UEM managed resources whose friendly name carries no site in any trap field. "<Managed Resource>=<site>" pairs separated by ";", exact match on the name. Example: Purdue Mtn=site50;Cheat Mtn=site22. Sites are otherwise resolved from "siteNN" / "Site Link NN" in the device, entity name, entity id or source device, then the second FQDN label, else "unknown". No quotes.'
+    - macro: '{$ASTRO.NBI.PROMOTED.TTL}'
+      value: 1h
+      description: Promoted informational events never receive a UEM Clear. All open promoted problems close once no promoted event has arrived for this long (nodata recovery).
+  triggers:
+  - uuid: e0baf1ba03d340748749151bcb55a17d
+    expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^1[|]")=1
+    recovery_mode: RECOVERY_EXPRESSION
+    recovery_expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^6[|]")=1
+    correlation_mode: TAG_VALUE
+    correlation_tag: nbi.entity
+    name: Astro25 NBI CommFailure
+    event_name: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|([^|]*)\|([^|]{0,160})","\1|\2|\3")}'
+    opdata: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    priority: DISASTER
+    type: MULTIPLE
+    manual_close: 'YES'
+    description: UEM severity 1 (CommFailure). One problem per alarm instance (nbiEntityId). Closed by the UEM Clear event for the same entity (trigger tag correlation on nbi.entity), or manually. Repeats are dropped by the global correlation rule described in the template description.
+    tags:
+    - tag: nbi.category
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.device
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.entity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.eventid
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.severity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.site
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: scope
+      value: availability
+  - uuid: 979cc264a4364600bb08af6d9c2c8711
+    expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^2[|]")=1
+    recovery_mode: RECOVERY_EXPRESSION
+    recovery_expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^6[|]")=1
+    correlation_mode: TAG_VALUE
+    correlation_tag: nbi.entity
+    name: Astro25 NBI Critical
+    event_name: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|([^|]*)\|([^|]{0,160})","\1|\2|\3")}'
+    opdata: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    priority: DISASTER
+    type: MULTIPLE
+    manual_close: 'YES'
+    description: UEM severity 2 (Critical). One problem per alarm instance (nbiEntityId). Closed by the UEM Clear event for the same entity (trigger tag correlation on nbi.entity), or manually. Repeats are dropped by the global correlation rule described in the template description.
+    tags:
+    - tag: nbi.category
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.device
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.entity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.eventid
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.severity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.site
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: scope
+      value: availability
+  - uuid: 2b125e00211c420d81c71cecde7d8436
+    expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^3[|]")=1
+    recovery_mode: RECOVERY_EXPRESSION
+    recovery_expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^6[|]")=1
+    correlation_mode: TAG_VALUE
+    correlation_tag: nbi.entity
+    name: Astro25 NBI Major
+    event_name: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|([^|]*)\|([^|]{0,160})","\1|\2|\3")}'
+    opdata: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    priority: HIGH
+    type: MULTIPLE
+    manual_close: 'YES'
+    description: UEM severity 3 (Major). One problem per alarm instance (nbiEntityId). Closed by the UEM Clear event for the same entity (trigger tag correlation on nbi.entity), or manually. Repeats are dropped by the global correlation rule described in the template description.
+    tags:
+    - tag: nbi.category
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.device
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.entity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.eventid
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.severity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.site
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: scope
+      value: availability
+  - uuid: 195fea0ef2e542388cfb0bcddffd168e
+    expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^4[|]")=1
+    recovery_mode: RECOVERY_EXPRESSION
+    recovery_expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^6[|]")=1
+    correlation_mode: TAG_VALUE
+    correlation_tag: nbi.entity
+    name: Astro25 NBI Minor
+    event_name: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|([^|]*)\|([^|]{0,160})","\1|\2|\3")}'
+    opdata: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    priority: AVERAGE
+    type: MULTIPLE
+    manual_close: 'YES'
+    description: UEM severity 4 (Minor). One problem per alarm instance (nbiEntityId). Closed by the UEM Clear event for the same entity (trigger tag correlation on nbi.entity), or manually. Repeats are dropped by the global correlation rule described in the template description.
+    tags:
+    - tag: nbi.category
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.device
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.entity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.eventid
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.severity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.site
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: scope
+      value: availability
+  - uuid: 785375f196e24c4da6b2dcea7f55bc01
+    expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^5[|]")=1
+    recovery_mode: RECOVERY_EXPRESSION
+    recovery_expression: find(/Astro25 UEM NBI Alarms/astro.nbi.alarm,,"regexp","^6[|]")=1
+    correlation_mode: TAG_VALUE
+    correlation_tag: nbi.entity
+    name: Astro25 NBI Warning
+    event_name: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|([^|]*)\|([^|]{0,160})","\1|\2|\3")}'
+    opdata: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    priority: WARNING
+    type: MULTIPLE
+    manual_close: 'YES'
+    description: UEM severity 5 (Warning). One problem per alarm instance (nbiEntityId). Closed by the UEM Clear event for the same entity (trigger tag correlation on nbi.entity), or manually. Repeats are dropped by the global correlation rule described in the template description.
+    tags:
+    - tag: nbi.category
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.device
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.entity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.eventid
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.severity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.site
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: scope
+      value: availability
+  - uuid: d31add77060c48b7b26a15ce91e75d98
+    expression: find(/Astro25 UEM NBI Alarms/astro.nbi.promoted,,"regexp","^[1-5][|]")=1
+    recovery_mode: RECOVERY_EXPRESSION
+    recovery_expression: nodata(/Astro25 UEM NBI Alarms/astro.nbi.promoted,{$ASTRO.NBI.PROMOTED.TTL})=1
+    name: Astro25 NBI promoted event
+    event_name: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)\|([^|]*)\|([^|]{0,160})","\1|\2|\3")}'
+    opdata: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    priority: HIGH
+    type: MULTIPLE
+    manual_close: 'YES'
+    description: 'Informational UEM events promoted to alarms by {$ASTRO.NBI.PROMOTE.EVENTID} (default: "Unable to get Zone Information"). The UEM sends no Clear for these, so every open promoted problem closes once the stream has been silent for {$ASTRO.NBI.PROMOTED.TTL}, or manually. Repeats are dropped by the same global correlation rule as the alarm triggers.'
+    tags:
+    - tag: nbi.category
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.device
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.entity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.eventid
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.severity
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|([^|]*)","\1")}'
+    - tag: nbi.site
+      value: '{{ITEM.LASTVALUE1}.regsub("^[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|([^|]*)","\1")}'
+    - tag: scope
+      value: availability
