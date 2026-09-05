@@ -12,7 +12,7 @@ generated; edit the sources in this directory and rebuild.
 | File | Role |
 |------|------|
 | `build.py` | Assembles the template, generates UUIDv4 ids, validates YAML and trigger references, writes `macros.json` for the test harness |
-| `site.js` | Shared site resolver, prepended to the two problem streams (alias macro, `siteNN` / `Site Link NN`, FQDN label, trailing `at <name>`) |
+| `site.js` | Shared site resolver, prepended to the two problem streams (alias macro, `z<zone><s|rf|nmd><site>` device naming, `siteNN` / `Site Link NN`, FQDN label, trailing `at <name>`) |
 | `alarm-stream.js` | Alarm categories only (nbiEventType 2/4/11/13), suppress macros, roll-up junk filter |
 | `promoted-stream.js` | Informational events promoted to alarms by `{$ASTRO.NBI.PROMOTE.EVENTID}` |
 | `decoded-feed.js` | Every trap decoded, history only |
